@@ -290,3 +290,16 @@ CREATE TABLE demand_technology (
 CREATE INDEX idx_demand_technology_demand ON demand_technology (demand_id);
 
 CREATE INDEX idx_demand_technology_technology ON demand_technology (technology_id);
+
+CREATE TABLE admin_user (
+    id uuid DEFAULT uuidv7(),
+    name text NOT NULL,
+    email text UNIQUE NOT NULL CHECK (email LIKE '%@%'),
+    password_hash text NOT NULL,
+    assigned_role text NOT NULL,
+    is_active boolean NOT NULL DEFAULT TRUE,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX idx_admin_user_email ON admin_user (email);
