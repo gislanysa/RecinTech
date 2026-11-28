@@ -521,6 +521,63 @@ pub fn require_session_test() -> Nil {
   Nil
 }
 
+pub fn require_startup_session_test() -> Nil {
+  use context <- server_test.with_context()
+  let admin = dummy.new_admin(context.database)
+
+  let handle_request = fn(request) {
+    let request = dummy.with_admin_session(request, context, admin)
+    use _ <- web.require_startup_session(request)
+    wisp.ok()
+  }
+
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
+  assert response.status == 200
+
+  Nil
+}
+
+pub fn require_company_session_test() -> Nil {
+  use context <- server_test.with_context()
+  let company = dummy.new_company(context.database)
+
+  let handle_request = fn(request) {
+    let request = dummy.with_company_session(request, context, company)
+    use _ <- web.require_company_session(request)
+    wisp.ok()
+  }
+
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
+  assert response.status == 200
+
+  Nil
+}
+
+pub fn require_admin_session_test() -> Nil {
+  use context <- server_test.with_context()
+  let admin = dummy.new_admin(context.database)
+
+  let handle_request = fn(request) {
+    let request = dummy.with_admin_session(request, context, admin)
+    use _ <- web.require_admin_session(request)
+    wisp.ok()
+  }
+
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
+  assert response.status == 200
+
+  Nil
+}
+
 pub fn require_session_missing_token_test() -> Nil {
   let handle_request = fn(request) {
     use _ <- web.require_session(request)
