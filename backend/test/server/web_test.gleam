@@ -8,6 +8,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/uri
+import server/admin
 import server/cnpj
 import server/company
 import server/connection
@@ -204,6 +205,63 @@ pub fn handle_login_missing_startup_test() -> Nil {
   let body =
     json.object([
       #("session", json.string("startup")),
+      #("email", json.string("user@email.com")),
+      #("password", json.string(dummy.password)),
+    ])
+
+  let response =
+    simulate.browser_request(http.Post, "/api/auth/login")
+    |> simulate.json_body(body)
+    |> web.handle_request(context)
+
+  // We return 401 instead of 404, because we dont want an attacker to know that
+  // an email is registered in the database.
+  assert response.status == 401
+
+  Nil
+}
+
+pub fn handle_login_admin_test() -> Nil {
+  use context <- server_test.with_context()
+  let admin = dummy.new_admin(context.database)
+
+  let body =
+    json.object([
+      #("session", json.string("admin")),
+      #("email", json.string(email.to_string(admin.email))),
+      #("password", json.string(dummy.password)),
+    ])
+
+  let response =
+    simulate.browser_request(http.Post, "/api/auth/login")
+    |> simulate.json_body(body)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let assert Ok(cookie) =
+    response.get_cookies(response)
+    |> list.key_find(web.session_cookie)
+
+  assert cookie != ""
+
+  // response must contain startup data
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, admin.decoder())
+
+  // return correct admin id
+  assert returned.id == admin.id
+
+  Nil
+}
+
+pub fn handle_login_missing_admin_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let body =
+    json.object([
+      #("session", json.string("admin")),
       #("email", json.string("user@email.com")),
       #("password", json.string(dummy.password)),
     ])

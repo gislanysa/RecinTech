@@ -16,8 +16,9 @@
 //// { "type": "startup", "id": "01a058ae-057f-73e8-b2a0-50986559767b" }
 //// ```
 ////
-//// The `type` field is either `"startup"` or `"company"`. Use
+//// The `type` field is either `"startup"`, `"company"` or `"admin"`. Use
 //// [`require_session`](#require_session),
+//// [`require_admin_session`](#require_admin_session),
 //// [`require_startup_session`](#require_startup_session) and
 //// [`require_company_session`](#require_company_session) to guard handlers.
 ////
@@ -55,6 +56,7 @@ import lustre/attribute
 import lustre/element
 import lustre/element/html
 import pog
+import server/admin
 import server/cnpj
 import server/company
 import server/connection
@@ -861,6 +863,8 @@ fn withdraw_demand_application(
 /// Handlers that operate on a specific Startup should also check that
 /// `session.id` matches the Startup ID in the path.
 ///
+/// Admins are allowed to bypass this guard.
+///
 /// ## Status Codes
 ///
 /// - **401** If the session cookie is missing or invalid.
@@ -882,7 +886,7 @@ pub fn require_startup_session(
 ) -> Response {
   use session <- require_session(request)
   case session {
-    Startup(_) -> next(session)
+    Startup(_) | Admin(_) -> next(session)
     Company(_) ->
       "Startup session is required"
       |> wisp.string_body(wisp.response(403), _)
@@ -894,6 +898,8 @@ pub fn require_startup_session(
 /// The `SESSION` cookie is decoded with [`require_session`](#require_session).
 /// If the session belongs to a Company, `next` is called with it. If the
 /// session belongs to a Startup, the request is rejected with `403 Forbidden`.
+///
+/// Admins are allowed to bypass this guard.
 ///
 /// Handlers that operate on a specific Company should also check that
 /// `session.id` matches the Company ID in the path.
@@ -919,9 +925,43 @@ pub fn require_company_session(
 ) -> Response {
   use session <- require_session(request)
   case session {
-    Company(_) -> next(session)
+    Company(_) | Admin(_) -> next(session)
     Startup(_) ->
       "Company session is required"
+      |> wisp.string_body(wisp.response(403), _)
+  }
+}
+
+/// Require an authenticated Admin session.
+///
+/// The `SESSION` cookie is decoded with [`require_session`](#require_session).
+/// If the session belongs to an Admin, `next` is called with it. If not,
+/// the request is rejected with `403 Forbidden`.
+///
+/// ## Status Codes
+///
+/// - **401** If the session cookie is missing or invalid.
+/// - **403** If the session doesnt belong to an Admin.
+///
+/// ## Examples
+///
+/// ```gleam
+/// pub fn secret_function(request: Request) -> Response {
+///   use session <- require_admin_session(request)
+///
+///   // The session is now guaranteed to be an Admin session.
+///   delete_the_whole_database(session.id, request)
+/// }
+/// ```
+pub fn require_admin_session(
+  request: Request,
+  next: fn(Session) -> Response,
+) -> Response {
+  use session <- require_session(request)
+  case session {
+    Admin(_) -> next(session)
+    Startup(_) | Company(_) ->
+      "Admin session is required"
       |> wisp.string_body(wisp.response(403), _)
   }
 }
@@ -3406,7 +3446,7 @@ fn assign_service_to_startup(
 /// Restore the account associated with the current session.
 ///
 /// The signed `SESSION` cookie is decoded and used to load the corresponding
-/// Startup or Company. The response body contains the account as JSON.
+/// Startup, Company or Admin. The response body contains the account as JSON.
 ///
 /// > **Note:** This route does **not** refresh the session token duration. Use
 /// > [`refresh_session`](#refresh_session) for that.
@@ -3415,7 +3455,7 @@ fn assign_service_to_startup(
 ///
 /// - **200** If the session is valid and the account exists.
 /// - **401** If the session cookie is missing or invalid.
-/// - **404** If the Startup or Company referenced by the session is not found.
+/// - **404** If the Startup, Admin or Company referenced by the session is not found.
 pub fn restore_session(request: Request, database: pog.Connection) -> Response {
   use session <- require_session(request)
 
@@ -3437,6 +3477,33 @@ pub fn restore_session(request: Request, database: pog.Connection) -> Response {
           |> json.to_string()
           |> wisp.json_response(200)
       }
+
+    Admin(id:) ->
+      case admin.get(database, id) {
+        Error(error) -> handle_admin_error(error)
+        Ok(data) ->
+          admin.to_json(data)
+          |> json.to_string()
+          |> wisp.json_response(200)
+      }
+  }
+}
+
+fn handle_admin_error(error: admin.AdminError) -> Response {
+  case error {
+    admin.DatabaseError(error) -> handle_database_error(error)
+    admin.InvalidEmail(value) -> wisp.bad_request("Invalid email: " <> value)
+    admin.HashError(_) -> wisp.internal_server_error()
+    admin.NotFound(_) -> wisp.not_found()
+    admin.EmailNotFound(_) | admin.WrongPassword -> wisp.response(401)
+
+    admin.EmailConflict(value:) ->
+      { "Email already in use: " <> email.to_string(value) }
+      |> wisp.string_body(wisp.response(409), _)
+
+    admin.FailedToRegisterAdmin ->
+      { "Failed to register an Admin" }
+      |> wisp.string_body(wisp.internal_server_error(), _)
   }
 }
 
@@ -5025,6 +5092,8 @@ pub type Session {
   Startup(id: uuid.Uuid)
   /// An authenticated Company.
   Company(id: uuid.Uuid)
+  /// A system's admin
+  Admin(id: uuid.Uuid)
 }
 
 /// Encode a [`Session`](#Session) as JSON.
@@ -5039,6 +5108,12 @@ pub fn session_to_json(session: Session) -> json.Json {
     Company(id:) ->
       json.object([
         #("type", json.string("company")),
+        #("id", internal.uuid_to_json(id)),
+      ])
+
+    Admin(id:) ->
+      json.object([
+        #("type", json.string("admin")),
         #("id", internal.uuid_to_json(id)),
       ])
   }
@@ -5059,6 +5134,11 @@ pub fn session_decoder() -> decode.Decoder(Session) {
       decode.success(Company(id:))
     }
 
+    "admin" -> {
+      use id <- decode.field("id", internal.uuid_decoder())
+      decode.success(Admin(id:))
+    }
+
     _ -> decode.failure(Startup(id: uuid.v7()), "Session")
   }
 }
@@ -5068,7 +5148,7 @@ pub const session_cookie = "SESSION"
 
 /// ## `POST /api/auth/login`
 ///
-/// Authenticate a Startup or a Company.
+/// Authenticate a Startup, Company or admin.
 ///
 /// On success, a signed [`session_cookie`](#session_cookie) is set on the
 /// response and lasts for one hour. The response body contains the
@@ -5078,17 +5158,17 @@ pub const session_cookie = "SESSION"
 ///
 /// ```jsonc
 /// {
-///   "session": "startup", // "startup" | "company"
+///   "session": "startup", // "startup" | "company" | "admin"
 ///   "email": "wibble@email.com",
 ///   "password": "12345678"
 /// }
 /// ```
 ///
-/// - `session`: either `"startup"` or `"company"`.
+/// - `session`: either `"startup"`, `"company"` or "admin".
 ///
 /// ## Response Body
 ///
-/// The authenticated Startup or Company object. See
+/// The authenticated Startup, Admin or Company object. See
 /// [`get_startup_by_id`](#get_startup_by_id) and
 /// [`get_company_by_id`](#get_company_by_id) for example payloads.
 ///
@@ -5110,6 +5190,7 @@ fn handle_login(request: Request, database: pog.Connection) -> Response {
       case string {
         "startup" -> decode.success(string)
         "company" -> decode.success(string)
+        "admin" -> decode.success(string)
         other -> decode.failure(other, "session_kind")
       }
     }
@@ -5141,6 +5222,16 @@ fn handle_login(request: Request, database: pog.Connection) -> Response {
           |> json.to_string
           |> wisp.json_response(200)
           |> set_session_token(request, Company(company.id), duration)
+      }
+
+    Ok(payload.Login(session: "admin", email:, password:)) ->
+      case admin.verify(database, email:, password:) {
+        Error(error) -> handle_admin_error(error)
+        Ok(admin) ->
+          admin.to_json(admin)
+          |> json.to_string
+          |> wisp.json_response(200)
+          |> set_session_token(request, Admin(admin.id), duration)
       }
 
     // correct json but invalid session type

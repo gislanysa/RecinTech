@@ -1,12 +1,15 @@
 //// Users with elevated permissions
 
 import argus
+import gleam/dynamic/decode
+import gleam/json
 import gleam/list
 import gleam/result
 import gleam/time/timestamp
 import pog
 import server/admin/sql
 import server/email
+import server/internal
 import youid/uuid
 
 pub type AdminError {
@@ -37,6 +40,30 @@ pub type Admin {
     is_active: Bool,
     created_at: timestamp.Timestamp,
   )
+}
+
+/// A decoder that decodes `Admin` values
+pub fn decoder() -> decode.Decoder(Admin) {
+  use id <- decode.field("id", internal.uuid_decoder())
+  use name <- decode.field("name", decode.string)
+  use email <- decode.field("email", email.decoder())
+  use role <- decode.field("role", decode.string)
+  use is_active <- decode.field("is_active", decode.bool)
+  use created_at <- decode.field("created_at", internal.timestamp_decoder())
+  decode.success(Admin(id:, name:, email:, role:, is_active:, created_at:))
+}
+
+/// Encode an `Admin` into JSON
+pub fn to_json(admin: Admin) -> json.Json {
+  let Admin(id:, name:, email:, role:, is_active:, created_at:) = admin
+  json.object([
+    #("id", internal.uuid_to_json(id)),
+    #("name", json.string(name)),
+    #("email", email.to_json(email)),
+    #("role", json.string(role)),
+    #("is_active", json.bool(is_active)),
+    #("created_at", internal.timestamp_to_json(created_at)),
+  ])
 }
 
 /// Register an Admin in the Database.
