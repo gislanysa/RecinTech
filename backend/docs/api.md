@@ -41,11 +41,11 @@ startup or company data, depending on the session type.
 }
 ```
 
-- `session`: either `"startup"` or `"company"`
+- `session`: either `"startup"`, `"company"` or `"admin"`
 
 ### Response Body
 
-The startup or company object for the authenticated account, e.g.:
+The startup, company, or admin object for the authenticated account, e.g.:
 
 ```json
 {
