@@ -271,6 +271,16 @@ erDiagram
     uuid demand_id PK, FK
     uuid technology_id PK, FK
   }
+
+  ADMIN_USER {
+    uuid id PK
+    text name
+    text email UK
+    text password_hash
+    text assigned_role
+    boolean is_active
+    timestamp created_at
+  }
 ```
 
 ## Requirements
