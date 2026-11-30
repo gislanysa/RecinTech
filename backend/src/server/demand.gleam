@@ -1,6 +1,7 @@
 //// Demands represent problems or needs posted by companies
 //// seeking solutions from startups.
 
+import gleam/bool
 import gleam/dynamic/decode
 import gleam/json
 import gleam/list
@@ -775,6 +776,7 @@ pub fn cancel(
 ///
 /// case result {
 ///   Ok(demand) -> handle_data(demand)
+///   Error(demand.InvalidBudget) -> wisp.bad_request()
 ///   Error(demand.NotFound(_)) -> wisp.not_found()
 ///   Error(_) -> wisp.internal_server_error()
 /// }
@@ -1033,7 +1035,8 @@ pub fn get_applications(
 /// ## Examples
 ///
 /// ```gleam
-/// let result = demand.browse_open_demands(context.database, limit: 200, offset: 0)
+/// let result =
+///   demand.browse_open_demands(context.database, limit: 200, offset: 0)
 ///
 /// case result {
 ///   Ok(data) -> wisp.ok()
@@ -1083,6 +1086,52 @@ pub fn remove_budget(
     sql.remove_budget(database, id)
     |> result.map_error(DatabaseError),
   )
+
+  use row <- result.map(
+    list.first(returned.rows)
+    |> result.replace_error(NotFound(id)),
+  )
+
+  Demand(
+    id: row.id,
+    company_id: row.company_id,
+    title: row.title,
+    description: row.description,
+    status: status_from_enum(row.demand_status),
+    budget: row.budget,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  )
+}
+
+/// Updates a demand's budget, it needs to be a positive value.
+///
+/// ## Examples
+///
+/// ```gleam
+/// case demand.update_budget(context.database, id, value) {
+///   Ok(updated) -> wisp.ok()
+///   Error(demand.InvalidBudget) -> wisp.response(400)
+///   Error(demand.NotFound(_)) -> wisp.not_found()
+///   Error(_) -> wisp.internal_server_error()
+/// }
+/// ```
+pub fn update_budget(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  budget: Float,
+) -> Result(Demand, DemandError) {
+  // If the budget set to 0, we can just set it to NULL
+  use <- bool.guard(budget == 0.0, return: remove_budget(database, id))
+  use <- bool.guard(budget <. 0.0, return: Error(InvalidBudget))
+
+  use returned <- result.try(case sql.update_budget(database, id, budget) {
+    Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->
+      Error(InvalidBudget)
+
+    Ok(data) -> Ok(data)
+    Error(error) -> Error(DatabaseError(error))
+  })
 
   use row <- result.map(
     list.first(returned.rows)

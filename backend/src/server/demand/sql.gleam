@@ -1294,6 +1294,80 @@ RETURNING
   |> pog.execute(db)
 }
 
+/// A row you get from running the `update_budget` query
+/// defined in `./src/server/demand/sql/update_budget.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type UpdateBudgetRow {
+  UpdateBudgetRow(
+    id: Uuid,
+    company_id: Uuid,
+    title: String,
+    description: String,
+    demand_status: DemandStatus,
+    budget: Option(Float),
+    created_at: Timestamp,
+    updated_at: Timestamp,
+  )
+}
+
+/// updates a demand's budget
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_budget(
+  db: pog.Connection,
+  demand_id: Uuid,
+  budget: Float,
+) -> Result(pog.Returned(UpdateBudgetRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use company_id <- decode.field(1, uuid_decoder())
+    use title <- decode.field(2, decode.string)
+    use description <- decode.field(3, decode.string)
+    use demand_status <- decode.field(4, demand_status_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
+    decode.success(UpdateBudgetRow(
+      id:,
+      company_id:,
+      title:,
+      description:,
+      demand_status:,
+      budget:,
+      created_at:,
+      updated_at:,
+    ))
+  }
+
+  "-- updates a demand's budget
+UPDATE
+    demand
+SET
+    budget = $2
+WHERE
+    demand.id = $1
+RETURNING
+    id,
+    company_id,
+    title,
+    description,
+    demand_status,
+    budget,
+    created_at,
+    updated_at;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(demand_id)))
+  |> pog.parameter(pog.float(budget))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `update_status` query
 /// defined in `./src/server/demand/sql/update_status.sql`.
 ///

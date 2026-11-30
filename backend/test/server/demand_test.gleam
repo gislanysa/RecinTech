@@ -1223,3 +1223,39 @@ pub fn remove_missing_demand_budget_test() -> Nil {
 
   Nil
 }
+
+pub fn update_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let missing_id = uuid.v7()
+  let assert Error(demand.NotFound(returned)) =
+    demand.update_budget(context.database, missing_id, 2000.0)
+
+  assert returned == missing_id
+
+  Nil
+}
+
+pub fn update_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Ok(demand) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "",
+      description: "",
+      status: demand.Open,
+      budget: None,
+    )
+
+  let new_budget = 32_000.0
+  let assert Ok(returned) =
+    demand.update_budget(context.database, demand.id, new_budget)
+
+  assert returned.id == demand.id
+  assert returned.budget == Some(new_budget)
+
+  Nil
+}
