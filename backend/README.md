@@ -2,7 +2,7 @@
 
 <!-- rumdl-disable-file no-inline-html line-length -->
 <script src="https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.global.js"></script>
-<script defer>
+<script>
 window.addEventListener("DOMContentLoaded", () => {
   for (const code of document.querySelectorAll("code.language-mermaid")) {
     const target = code.closest("pre") || code;
