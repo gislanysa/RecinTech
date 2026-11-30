@@ -1683,7 +1683,15 @@ fn register_demand(
     use title <- decode.field("title", decode.string)
     use description <- decode.field("description", decode.string)
     use status <- decode.field("status", demand.status_decoder())
-    use budget <- decode.field("budget", decode.optional(decode.float))
+
+    use budget <- decode.optional_field("budget", None, {
+      use value <- decode.then(decode.float)
+      case value {
+        0.0 -> decode.success(None)
+        value if value >=. 0.0 -> decode.success(Some(value))
+        _ -> decode.failure(None, "positive float")
+      }
+    })
 
     use segments <- decode.field(
       "segments",
@@ -1856,24 +1864,27 @@ fn update_demand(
   let decoder = {
     use title <- decode.optional_field("title", "", decode.string)
     use description <- decode.optional_field("description", "", decode.string)
-    use budget <- decode.optional_field("budget", 0.0, decode.float)
+    use budget <- decode.optional_field("budget", None, {
+      use value <- decode.then(decode.float)
+      case value {
+        0.0 -> decode.success(None)
+        value if value >=. 0.0 -> decode.success(Some(value))
+        _ -> decode.failure(None, "positive float")
+      }
+    })
+
     decode.success(payload.UpdateDemand(title:, description:, budget:))
   }
 
   case decode.run(body, decoder) {
     Ok(payload) if session.id == owner -> {
-      let budget = case payload.budget {
-        0.0 -> None
-        other -> Some(other)
-      }
-
       let result =
         demand.update(
           database,
           demand_id,
           new_title: string.to_option(payload.title),
           new_description: string.to_option(payload.description),
-          new_budget: budget,
+          new_budget: payload.budget,
         )
 
       case result {
@@ -5269,6 +5280,8 @@ fn handle_demand_error(error: demand.DemandError) -> Response {
         <> " not found"
       }
       |> wisp.string_body(wisp.not_found(), _)
+
+    demand.InvalidBudget -> wisp.bad_request("Demand budget must be positive")
   }
 }
 

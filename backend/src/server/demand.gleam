@@ -4,7 +4,7 @@
 import gleam/dynamic/decode
 import gleam/json
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/time/timestamp
 import pog
@@ -25,6 +25,8 @@ pub type DemandError {
   CompanyNotFound(uuid.Uuid)
   /// Something went wrong when registering a new Demand
   FailedToRegisterDemand
+  /// Budget cannot be a negative value
+  InvalidBudget
 
   // Assignment errors --------------------------------------------------------
   //
@@ -183,9 +185,20 @@ pub fn decoder() -> decode.Decoder(Demand) {
   use title <- decode.field("title", decode.string)
   use description <- decode.field("description", decode.string)
   use status <- decode.field("status", status_decoder())
-  use budget <- decode.field("budget", decode.optional(decode.float))
   use created_at <- decode.field("created_at", internal.timestamp_decoder())
   use updated_at <- decode.field("updated_at", internal.timestamp_decoder())
+
+  use budget <- decode.field(
+    "budget",
+    decode.optional({
+      use value <- decode.then(decode.float)
+      case value {
+        0.0 -> decode.success(value)
+        value if value >=. 0.0 -> decode.success(value)
+        _ -> decode.failure(0.0, "positive float")
+      }
+    }),
+  )
 
   decode.success(Demand(
     id:,
@@ -404,6 +417,7 @@ fn status_to_enum(status: Status) -> sql.DemandStatus {
 ///
 /// case result {
 ///   Ok(demand) -> wisp.response(201)
+///   Error(demand.InvalidBudget) -> wisp.bad_request()
 ///   Error(demand.CompanyNotFound(..)) -> wisp.not_found()
 ///   Error(_) -> wisp.internal_server_error()
 /// }
@@ -415,8 +429,16 @@ pub fn register(
   title title: String,
   description description: String,
   status status: Status,
-  budget budget: option.Option(Float),
+  budget budget: Option(Float),
 ) -> Result(Demand, DemandError) {
+  use budget <- result.try(case budget {
+    Some(value) if value >=. 0.0 -> Ok(Some(value))
+    None -> Ok(None)
+
+    // It cannot be a negative value
+    Some(_) -> Error(InvalidBudget)
+  })
+
   let register_result =
     sql.register(
       database,
@@ -430,6 +452,9 @@ pub fn register(
   use returned <- result.try(case register_result {
     Error(pog.ConstraintViolated(constraint: "demand_company_id_fkey", ..)) ->
       Error(CompanyNotFound(company_id))
+
+    Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->
+      Error(InvalidBudget)
 
     Ok(data) -> Ok(data)
     Error(error) -> Error(DatabaseError(error))
@@ -761,6 +786,14 @@ pub fn update(
   new_description description: Option(String),
   new_budget budget: option.Option(Float),
 ) -> Result(Demand, DemandError) {
+  use budget <- result.try(case budget {
+    Some(value) if value >=. 0.0 -> Ok(Some(value))
+    None -> Ok(None)
+
+    // It cannot be a negative value
+    Some(_) -> Error(InvalidBudget)
+  })
+
   let query_result =
     sql.update(
       database,
@@ -770,10 +803,13 @@ pub fn update(
       option.unwrap(budget, or: 0.0),
     )
 
-  use returned <- result.try(
-    query_result
-    |> result.map_error(DatabaseError),
-  )
+  use returned <- result.try(case query_result {
+    Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->
+      Error(InvalidBudget)
+
+    Ok(data) -> Ok(data)
+    Error(error) -> Error(DatabaseError(error))
+  })
 
   use row <- result.map(
     list.first(returned.rows)

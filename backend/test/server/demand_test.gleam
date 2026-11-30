@@ -1,3 +1,4 @@
+import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
 import server/company
@@ -33,6 +34,21 @@ pub fn register_demand_test() -> Nil {
   assert demand.budget == budget
 
   Nil
+}
+
+pub fn register_demand_invalid_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Error(demand.InvalidBudget) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "wibble",
+      description: "wobble",
+      status: demand.Open,
+      budget: Some(-1000.0),
+    )
 }
 
 pub fn register_demand_missing_company_test() -> Nil {
@@ -730,6 +746,24 @@ pub fn update_demand_test() -> Nil {
   Nil
 }
 
+pub fn update_demand_invalid_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let assert Error(demand.InvalidBudget) =
+    demand.update(
+      context.database,
+      demand.id,
+      new_title: None,
+      new_description: None,
+      new_budget: Some(-2000.0),
+    )
+
+  Nil
+}
+
 pub fn update_missing_demand_test() -> Nil {
   use context <- server_test.with_context()
 
@@ -1137,6 +1171,22 @@ pub fn browse_open_demands_empty_test() -> Nil {
 
   let assert Ok([]) =
     demand.browse_open_demands(context.database, limit: 100, offset: 0)
+
+  Nil
+}
+
+pub fn demand_decoding_roundtrip_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let encoded =
+    demand.to_json(demand)
+    |> json.to_string
+
+  let assert Ok(decoded) = json.parse(encoded, demand.decoder())
+  assert decoded == demand
 
   Nil
 }

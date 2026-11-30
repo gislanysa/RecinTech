@@ -54,7 +54,7 @@ pub type RegisterDemand {
 }
 
 pub type UpdateDemand {
-  UpdateDemand(title: String, description: String, budget: Float)
+  UpdateDemand(title: String, description: String, budget: option.Option(Float))
 }
 
 pub type UpdateStartup {
