@@ -1190,3 +1190,36 @@ pub fn demand_decoding_roundtrip_test() -> Nil {
 
   Nil
 }
+
+pub fn remove_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Ok(demand) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "",
+      description: "",
+      status: demand.Open,
+      budget: Some(23_000.0),
+    )
+
+  let assert Ok(returned) = demand.remove_budget(context.database, demand.id)
+  assert returned.id == demand.id
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn remove_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let missing_id = uuid.v7()
+  let assert Error(demand.NotFound(returned)) =
+    demand.remove_budget(context.database, missing_id)
+
+  assert returned == missing_id
+
+  Nil
+}

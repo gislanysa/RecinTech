@@ -1063,3 +1063,40 @@ pub fn browse_open_demands(
     )
   })
 }
+
+/// Remove a demand's budget, setting it to null.
+///
+/// ## Examples
+///
+/// ```gleam
+/// case demand.remove_budget(context.database, id) {
+///   Ok(updated) -> wisp.ok()
+///   Error(demand.NotFound(_)) -> wisp.not_found()
+///   Error(_) -> wisp.internal_server_error()
+/// }
+/// ```
+pub fn remove_budget(
+  database: pog.Connection,
+  id: uuid.Uuid,
+) -> Result(Demand, DemandError) {
+  use returned <- result.try(
+    sql.remove_budget(database, id)
+    |> result.map_error(DatabaseError),
+  )
+
+  use row <- result.map(
+    list.first(returned.rows)
+    |> result.replace_error(NotFound(id)),
+  )
+
+  Demand(
+    id: row.id,
+    company_id: row.company_id,
+    title: row.title,
+    description: row.description,
+    status: status_from_enum(row.demand_status),
+    budget: row.budget,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  )
+}

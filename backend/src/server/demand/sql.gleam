@@ -933,6 +933,78 @@ RETURNING
   |> pog.execute(db)
 }
 
+/// A row you get from running the `remove_budget` query
+/// defined in `./src/server/demand/sql/remove_budget.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RemoveBudgetRow {
+  RemoveBudgetRow(
+    id: Uuid,
+    company_id: Uuid,
+    title: String,
+    description: String,
+    demand_status: DemandStatus,
+    budget: Option(Float),
+    created_at: Timestamp,
+    updated_at: Timestamp,
+  )
+}
+
+/// remove a demand's budget, setting it to null
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn remove_budget(
+  db: pog.Connection,
+  demand_id: Uuid,
+) -> Result(pog.Returned(RemoveBudgetRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use company_id <- decode.field(1, uuid_decoder())
+    use title <- decode.field(2, decode.string)
+    use description <- decode.field(3, decode.string)
+    use demand_status <- decode.field(4, demand_status_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
+    decode.success(RemoveBudgetRow(
+      id:,
+      company_id:,
+      title:,
+      description:,
+      demand_status:,
+      budget:,
+      created_at:,
+      updated_at:,
+    ))
+  }
+
+  "-- remove a demand's budget, setting it to null
+UPDATE
+    demand
+SET
+    budget = NULL
+WHERE
+    demand.id = $1
+RETURNING
+    id,
+    company_id,
+    title,
+    description,
+    demand_status,
+    budget,
+    created_at,
+    updated_at;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(demand_id)))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `unassign_expertise` query
 /// defined in `./src/server/demand/sql/unassign_expertise.sql`.
 ///
