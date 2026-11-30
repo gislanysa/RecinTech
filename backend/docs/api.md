@@ -1635,6 +1635,86 @@ ignored.
 - 403: Invalid session, or the demand belongs to another company
 - 404: Demand not found
 
+## PATCH /api/company/demand/:id/budget
+
+Update a demand's budget.
+
+A Company session is required, and the demand must belong to the company
+identified by the session.
+
+### Path Parameters
+
+- `id` (UUID, required): the demand's ID.
+
+### Request Body
+
+```json
+{
+  "budget": 27000.0
+}
+```
+
+- `budget`: a non-negative number. Sending `0` removes the demand's budget.
+
+### Response Body
+
+```json
+{
+  "id": "01a173cb-9533-7ebd-87a0-590965ef3653",
+  "company_id": "01a173cb-9533-7eb5-9522-9686fef4f2a4",
+  "title": "Need more gleam developers",
+  "description": "A lot more of them",
+  "status": "open",
+  "budget": 27000.0,
+  "created_at": "2025-09-14T20:08:02.000Z",
+  "updated_at": "2025-10-17T20:08:02.000Z"
+}
+```
+
+- `budget`: the demand's budget as a number, or `null` if none was set.
+
+### Status Codes
+
+- 200: Successful
+- 400: Invalid JSON, invalid UUID format, or invalid budget
+- 401: Not authenticated
+- 403: Invalid session, or the demand belongs to another company
+- 404: Demand not found
+
+## DELETE /api/company/demand/:id/budget
+
+Remove a demand's budget, setting it to `null`.
+
+A Company session is required, and the demand must belong to the company
+identified by the session.
+
+### Path Parameters
+
+- `id` (UUID, required): the demand's ID.
+
+### Response Body
+
+```json
+{
+  "id": "01a173cb-9533-7ebd-87a0-590965ef3653",
+  "company_id": "01a173cb-9533-7eb5-9522-9686fef4f2a4",
+  "title": "Need more gleam developers",
+  "description": "A lot more of them",
+  "status": "open",
+  "budget": null,
+  "created_at": "2025-09-14T20:08:02.000Z",
+  "updated_at": "2025-10-17T20:08:02.000Z"
+}
+```
+
+### Status Codes
+
+- 200: Successful
+- 400: Invalid UUID format
+- 401: Not authenticated
+- 403: Invalid session, or the demand belongs to another company
+- 404: Demand not found
+
 ## DELETE /api/company/demand/:id
 
 Delete a registered demand.
