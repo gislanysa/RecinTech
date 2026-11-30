@@ -1,7 +1,7 @@
 # REC IN TECH — Backend
 
 <!-- rumdl-disable-file no-inline-html line-length -->
-<script src="https://cdn.jsdelivr.net/npm/pele@1/dist/pele.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.global.js"></script>
 <script defer>
 window.addEventListener("DOMContentLoaded", () => {
   for (const code of document.querySelectorAll("code.language-mermaid")) {
