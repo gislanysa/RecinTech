@@ -5,6 +5,7 @@ import gleam/http/response
 import gleam/int
 import gleam/json
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/uri
 import server/cnpj
@@ -3225,6 +3226,305 @@ pub fn update_demand_requires_demand_owner_test() -> Nil {
 
   let assert Ok(persisted) = demand.get(context.database, record.id)
   assert persisted.title == record.title
+
+  Nil
+}
+
+pub fn update_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.budget == Some(27_000.0)
+
+  Nil
+}
+
+pub fn update_demand_budget_zero_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+  let assert Ok(_) = demand.update_budget(context.database, demand.id, 27_000.0)
+
+  // a zero budget removes the demand's budget
+  let body = json.object([#("budget", json.float(0.0))])
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn update_demand_budget_invalid_json_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.string_body("{not valid json")
+    |> request.set_header("content-type", "application/json")
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 400
+
+  Nil
+}
+
+pub fn update_demand_budget_invalid_body_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+
+  let invalid_bodies = [
+    // missing budget
+    json.object([]),
+    // negative budget
+    json.object([#("budget", json.float(-1.0))]),
+  ]
+
+  list.each(invalid_bodies, fn(body) {
+    let response =
+      simulate.browser_request(http.Patch, endpoint)
+      |> simulate.json_body(body)
+      |> dummy.with_company_session(context, company)
+      |> web.handle_request(context)
+
+    assert response.status == 400
+  })
+
+  Nil
+}
+
+pub fn update_demand_budget_invalid_id_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let response =
+    simulate.browser_request(http.Patch, "/api/company/demand/wibble/budget")
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 400
+
+  Nil
+}
+
+pub fn update_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let endpoint = "/api/company/demand/" <> uuid.v7_string() <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 404
+
+  Nil
+}
+
+pub fn update_demand_budget_requires_demand_owner_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let owner_company = dummy.new_company(context.database)
+  let other_company = dummy.new_company(context.database)
+
+  let startup = dummy.new_startup(context.database)
+  let demand = dummy.new_demand(context.database, from: owner_company.id)
+
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+
+  // no session
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> web.handle_request(context)
+  assert response.status == 401
+
+  // startup session
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_startup_session(context, startup)
+    |> web.handle_request(context)
+  assert response.status == 403
+
+  // a different company's session
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, other_company)
+    |> web.handle_request(context)
+  assert response.status == 403
+
+  Nil
+}
+
+pub fn remove_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+  let assert Ok(_) = demand.update_budget(context.database, demand.id, 27_000.0)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn remove_demand_budget_without_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn remove_demand_budget_invalid_id_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+
+  let response =
+    simulate.browser_request(http.Delete, "/api/company/demand/wibble/budget")
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 400
+
+  Nil
+}
+
+pub fn remove_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+
+  let endpoint = "/api/company/demand/" <> uuid.v7_string() <> "/budget"
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 404
+
+  Nil
+}
+
+pub fn remove_demand_budget_requires_demand_owner_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let owner_company = dummy.new_company(context.database)
+  let other_company = dummy.new_company(context.database)
+
+  let startup = dummy.new_startup(context.database)
+  let demand = dummy.new_demand(context.database, from: owner_company.id)
+  let assert Ok(_) = demand.update_budget(context.database, demand.id, 27_000.0)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+
+  // no session
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> web.handle_request(context)
+  assert response.status == 401
+
+  // startup session
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_startup_session(context, startup)
+    |> web.handle_request(context)
+  assert response.status == 403
+
+  // a different company's session
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, other_company)
+    |> web.handle_request(context)
+  assert response.status == 403
 
   Nil
 }
