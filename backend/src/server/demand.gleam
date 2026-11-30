@@ -189,14 +189,21 @@ pub fn decoder() -> decode.Decoder(Demand) {
   use created_at <- decode.field("created_at", internal.timestamp_decoder())
   use updated_at <- decode.field("updated_at", internal.timestamp_decoder())
 
+  // The budget of a give demand will considered `null` if:
+  //
+  // - The field itself is set to null
+  // - The field is set to 0.0
+  //
+  // Negative values are not allowed and will return a decode error.
+  //
   use budget <- decode.field(
     "budget",
     decode.optional({
       use value <- decode.then(decode.float)
       case value {
-        0.0 -> decode.success(value)
-        value if value >=. 0.0 -> decode.success(value)
-        _ -> decode.failure(0.0, "positive float")
+        0.0 -> decode.success(None)
+        value if value >=. 0.0 -> decode.success(Some(value))
+        _ -> decode.failure(None, "positive float")
       }
     }),
   )
@@ -207,7 +214,7 @@ pub fn decoder() -> decode.Decoder(Demand) {
     title:,
     description:,
     status:,
-    budget:,
+    budget: option.flatten(budget),
     created_at:,
     updated_at:,
   ))
@@ -435,8 +442,6 @@ pub fn register(
   use budget <- result.try(case budget {
     Some(value) if value >=. 0.0 -> Ok(Some(value))
     None -> Ok(None)
-
-    // It cannot be a negative value
     Some(_) -> Error(InvalidBudget)
   })
 
