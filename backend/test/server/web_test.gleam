@@ -2194,6 +2194,42 @@ pub fn register_demand_test() -> Nil {
   Nil
 }
 
+pub fn register_demand_missing_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+
+  let body =
+    json.object([
+      #("title", json.string("wibble")),
+      #("description", json.string("description")),
+      #("status", demand.status_to_json(demand.Open)),
+      // #("budget", json.null()),
+      #("segments", json.array([], internal.uuid_to_json)),
+      #("services", json.array([], internal.uuid_to_json)),
+      #("expertises", json.array([], internal.uuid_to_json)),
+      #("technologies", json.array([], internal.uuid_to_json)),
+    ])
+
+  let endpoint = "/api/company/" <> uuid.to_string(company.id) <> "/demand"
+  let response =
+    simulate.browser_request(http.Post, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 201
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(demand) =
+    json.parse(body, decode.at(["demand"], demand.decoder()))
+
+  assert demand.budget == None
+
+  Nil
+}
+
 pub fn register_demand_without_assignments_test() -> Nil {
   use context <- server_test.with_context()
 

@@ -17,6 +17,8 @@ import server/service
 import server/technology
 import youid/uuid
 
+pub const max_budget = 9_999_999_999.99
+
 pub type DemandError {
   /// Failed to query the Database
   DatabaseError(pog.QueryError)
@@ -202,8 +204,8 @@ pub fn decoder() -> decode.Decoder(Demand) {
       use value <- decode.then(decode.float)
       case value {
         0.0 -> decode.success(None)
-        value if value >=. 0.0 -> decode.success(Some(value))
-        _ -> decode.failure(None, "positive float")
+        n if n >. 0.0 && n <=. max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "valid budget")
       }
     }),
   )
@@ -440,8 +442,9 @@ pub fn register(
   budget budget: Option(Float),
 ) -> Result(Demand, DemandError) {
   use budget <- result.try(case budget {
-    Some(value) if value >=. 0.0 -> Ok(Some(value))
-    None -> Ok(None)
+    Some(value) if value >. 0.0 -> Ok(Some(value))
+
+    Some(0.0) | None -> Ok(None)
     Some(_) -> Error(InvalidBudget)
   })
 
@@ -794,10 +797,9 @@ pub fn update(
   new_budget budget: option.Option(Float),
 ) -> Result(Demand, DemandError) {
   use budget <- result.try(case budget {
-    Some(value) if value >=. 0.0 -> Ok(Some(value))
-    None -> Ok(None)
+    Some(n) if n >. 0.0 && n <=. max_budget -> Ok(Some(n))
 
-    // It cannot be a negative value
+    Some(0.0) | None -> Ok(None)
     Some(_) -> Error(InvalidBudget)
   })
 
@@ -1128,7 +1130,12 @@ pub fn update_budget(
 ) -> Result(Demand, DemandError) {
   // If the budget set to 0, we can just set it to NULL
   use <- bool.guard(budget == 0.0, return: remove_budget(database, id))
-  use <- bool.guard(budget <. 0.0, return: Error(InvalidBudget))
+
+  // Check if its between the constraints
+  use <- bool.guard(
+    budget <. 0.0 || budget >. max_budget,
+    return: Error(InvalidBudget),
+  )
 
   use returned <- result.try(case sql.update_budget(database, id, budget) {
     Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->

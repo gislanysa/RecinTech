@@ -1259,3 +1259,26 @@ pub fn update_demand_budget_test() -> Nil {
 
   Nil
 }
+
+pub fn update_demand_budget_max_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Ok(demand) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "",
+      description: "",
+      status: demand.Open,
+      budget: None,
+    )
+
+  let new_budget = demand.max_budget
+  let assert Ok(returned) =
+    demand.update_budget(context.database, demand.id, new_budget)
+
+  assert returned.budget == Some(new_budget)
+
+  Nil
+}

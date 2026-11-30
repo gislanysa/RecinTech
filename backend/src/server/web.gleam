@@ -1987,7 +1987,7 @@ fn update_demand(
       use value <- decode.then(decode.float)
       case value {
         0.0 -> decode.success(None)
-        value if value >=. 0.0 -> decode.success(Some(value))
+        n if n >. 0.0 && n <=. demand.max_budget -> decode.success(Some(n))
         _ -> decode.failure(None, "positive float")
       }
     })

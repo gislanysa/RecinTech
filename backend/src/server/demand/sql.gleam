@@ -986,7 +986,8 @@ pub fn remove_budget(
 UPDATE
     demand
 SET
-    budget = NULL
+    budget = NULL,
+    updated_at = CURRENT_TIMESTAMP
 WHERE
     demand.id = $1
 RETURNING
@@ -1321,7 +1322,7 @@ pub type UpdateBudgetRow {
 pub fn update_budget(
   db: pog.Connection,
   demand_id: Uuid,
-  budget: Float,
+  arg_2: Float,
 ) -> Result(pog.Returned(UpdateBudgetRow), pog.QueryError) {
   let decoder = {
     use id <- decode.field(0, uuid_decoder())
@@ -1348,7 +1349,8 @@ pub fn update_budget(
 UPDATE
     demand
 SET
-    budget = $2
+    budget = $2,
+    updated_at = CURRENT_TIMESTAMP
 WHERE
     demand.id = $1
 RETURNING
@@ -1363,7 +1365,7 @@ RETURNING
 "
   |> pog.query
   |> pog.parameter(pog.text(uuid.to_string(demand_id)))
-  |> pog.parameter(pog.float(budget))
+  |> pog.parameter(pog.float(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
