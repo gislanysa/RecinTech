@@ -305,6 +305,9 @@ pub fn handle_request(request: Request, context: Context) -> Response {
     http.Patch, ["api", "company", "demand", id, "budget"] ->
       update_demand_budget(request, context.database, id)
 
+    http.Delete, ["api", "company", "demand", id, "budget"] ->
+      remove_demand_budget(request, context.database, id)
+
     http.Delete, ["api", "company", "demand", id] ->
       delete_demand(context.database, id)
 
@@ -386,6 +389,52 @@ pub fn handle_request(request: Request, context: Context) -> Response {
 
     // Page not found in the frontend
     _, _ -> get_root_document()
+  }
+}
+
+/// ## `DELETE /api/company/demand/:id/budget`
+///
+/// Remove a demand's budget.
+///
+/// ## Response Body
+///
+/// ```json
+/// {
+///   "id": "01a173cb-9533-7ebd-87a0-590965ef3653",
+///   "company_id": "01a173cb-9533-7eb5-9522-9686fef4f2a4",
+///   "title": "Need more gleam developers",
+///   "description": "A lot more of them",
+///   "status": "open",
+///   "budget": null,
+///   "created_at": "2025-09-14T20:08:02.000Z",
+///   "updated_at": "2025-10-17T20:08:02.000Z"
+/// }
+/// ```
+///
+/// ## Status Codes
+///
+/// - **200** If successful.
+/// - **400** If the ID is not a valid UUID
+/// - **401** If not authenticated.
+/// - **403** If the session is not a Company session, or it belongs to a
+///   different Company.
+/// - **404** If the Demand is not found.
+///
+fn remove_demand_budget(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use _ <- require_demand_owner(database, demand: id, company: session.id)
+
+  case demand.remove_budget(database, id) {
+    Error(error) -> handle_demand_error(error)
+    Ok(demand) ->
+      demand.to_json(demand)
+      |> json.to_string
+      |> wisp.json_response(200)
   }
 }
 
