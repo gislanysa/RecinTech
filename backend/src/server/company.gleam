@@ -534,9 +534,9 @@ pub fn get_demands(
 
   list.map(returned.rows, fn(row) {
     let status = case row.demand_status {
-      sql.Open -> demand.Open
-      sql.Closed -> demand.Closed
-      sql.Canceled -> demand.Canceled
+      sql.OpenDemand -> demand.Open
+      sql.ClosedDemand -> demand.Closed
+      sql.CanceledDemand -> demand.Canceled
     }
 
     demand.Demand(
