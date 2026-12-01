@@ -486,9 +486,10 @@ fn update_demand_budget(
 
   let decoder = {
     use budget <- decode.field("budget", decode.float)
-    case budget >=. 0.0 {
-      True -> decode.success(budget)
-      False -> decode.failure(0.0, "positive float")
+    case budget {
+      0.0 -> decode.success(budget)
+      n if n >. 0.0 && n <. demand.max_budget -> decode.success(budget)
+      _ -> decode.failure(0.0, "budget")
     }
   }
 
@@ -1807,8 +1808,8 @@ fn register_demand(
       use value <- decode.then(decode.float)
       case value {
         0.0 -> decode.success(None)
-        value if value >=. 0.0 -> decode.success(Some(value))
-        _ -> decode.failure(None, "positive float")
+        n if n >. 0.0 && n <. demand.max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "budget")
       }
     })
 
@@ -1983,12 +1984,13 @@ fn update_demand(
   let decoder = {
     use title <- decode.optional_field("title", "", decode.string)
     use description <- decode.optional_field("description", "", decode.string)
+
     use budget <- decode.optional_field("budget", None, {
       use value <- decode.then(decode.float)
       case value {
         0.0 -> decode.success(None)
-        n if n >. 0.0 && n <=. demand.max_budget -> decode.success(Some(n))
-        _ -> decode.failure(None, "positive float")
+        n if n >. 0.0 && n <. demand.max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "budget")
       }
     })
 
