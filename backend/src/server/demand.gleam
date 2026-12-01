@@ -1,10 +1,11 @@
 //// Demands represent problems or needs posted by companies
 //// seeking solutions from startups.
 
+import gleam/bool
 import gleam/dynamic/decode
 import gleam/json
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/time/timestamp
 import pog
@@ -16,6 +17,8 @@ import server/service
 import server/technology
 import youid/uuid
 
+pub const max_budget = 9_999_999_999.99
+
 pub type DemandError {
   /// Failed to query the Database
   DatabaseError(pog.QueryError)
@@ -25,6 +28,8 @@ pub type DemandError {
   CompanyNotFound(uuid.Uuid)
   /// Something went wrong when registering a new Demand
   FailedToRegisterDemand
+  /// Budget cannot be a negative value
+  InvalidBudget
 
   // Assignment errors --------------------------------------------------------
   //
@@ -167,6 +172,8 @@ pub type Demand {
     description: String,
     /// Current lifecycle state of the demand.
     status: Status,
+    /// Budget for the demand, or `None` when no budget was set.
+    budget: option.Option(Float),
     /// Timestamp of when the demand was created.
     created_at: timestamp.Timestamp,
     /// Timestamp of when the demand was last updated.
@@ -184,12 +191,32 @@ pub fn decoder() -> decode.Decoder(Demand) {
   use created_at <- decode.field("created_at", internal.timestamp_decoder())
   use updated_at <- decode.field("updated_at", internal.timestamp_decoder())
 
+  // The budget of a give demand will considered `null` if:
+  //
+  // - The field itself is set to null
+  // - The field is set to 0.0
+  //
+  // Negative values are not allowed and will return a decode error.
+  //
+  use budget <- decode.field(
+    "budget",
+    decode.optional({
+      use value <- decode.then(decode.float)
+      case value {
+        0.0 -> decode.success(None)
+        n if n >. 0.0 && n <=. max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "valid budget")
+      }
+    }),
+  )
+
   decode.success(Demand(
     id:,
     company_id:,
     title:,
     description:,
     status:,
+    budget: option.flatten(budget),
     created_at:,
     updated_at:,
   ))
@@ -203,6 +230,7 @@ pub fn to_json(demand: Demand) -> json.Json {
     title:,
     description:,
     status:,
+    budget:,
     created_at:,
     updated_at:,
   ) = demand
@@ -213,6 +241,7 @@ pub fn to_json(demand: Demand) -> json.Json {
     #("title", json.string(title)),
     #("description", json.string(description)),
     #("status", status_to_json(status)),
+    #("budget", json.nullable(budget, json.float)),
     #("created_at", internal.timestamp_to_json(created_at)),
     #("updated_at", internal.timestamp_to_json(updated_at)),
   ])
@@ -251,6 +280,7 @@ pub fn get(
     title: row.title,
     description: row.description,
     status: status_from_enum(row.demand_status),
+    budget: row.budget,
     created_at: row.created_at,
     updated_at: row.updated_at,
   )
@@ -381,6 +411,8 @@ fn status_to_enum(status: Status) -> sql.DemandStatus {
 
 /// Register a new demand in the Database
 ///
+/// Pass `option.None` as `budget` to register the demand without a budget.
+///
 /// ## Examples
 ///
 /// ```gleam
@@ -390,10 +422,12 @@ fn status_to_enum(status: Status) -> sql.DemandStatus {
 ///   title: "Need more gleam developers",
 ///   description: "A lot more of them",
 ///   status: demand.Open,
+///   budget: option.Some(50_000.0),
 /// )
 ///
 /// case result {
 ///   Ok(demand) -> wisp.response(201)
+///   Error(demand.InvalidBudget) -> wisp.bad_request()
 ///   Error(demand.CompanyNotFound(..)) -> wisp.not_found()
 ///   Error(_) -> wisp.internal_server_error()
 /// }
@@ -405,7 +439,15 @@ pub fn register(
   title title: String,
   description description: String,
   status status: Status,
+  budget budget: Option(Float),
 ) -> Result(Demand, DemandError) {
+  use budget <- result.try(case budget {
+    Some(value) if value >. 0.0 -> Ok(Some(value))
+
+    Some(0.0) | None -> Ok(None)
+    Some(_) -> Error(InvalidBudget)
+  })
+
   let register_result =
     sql.register(
       database,
@@ -413,11 +455,15 @@ pub fn register(
       title,
       description,
       status_to_enum(status),
+      option.unwrap(budget, 0.0),
     )
 
   use returned <- result.try(case register_result {
     Error(pog.ConstraintViolated(constraint: "demand_company_id_fkey", ..)) ->
       Error(CompanyNotFound(company_id))
+
+    Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->
+      Error(InvalidBudget)
 
     Ok(data) -> Ok(data)
     Error(error) -> Error(DatabaseError(error))
@@ -434,6 +480,7 @@ pub fn register(
     title: row.title,
     description: row.description,
     status: status_from_enum(row.demand_status),
+    budget: row.budget,
     created_at: row.created_at,
     updated_at: row.updated_at,
   )
@@ -664,6 +711,7 @@ fn do_update_status(
     title: row.title,
     description: row.description,
     status: status_from_enum(row.demand_status),
+    budget: row.budget,
     created_at: row.created_at,
     updated_at: row.updated_at,
   )
@@ -721,7 +769,7 @@ pub fn cancel(
 }
 
 /// Updates a Demand's information.
-/// Passing `option.None` leaves a field unchanged.
+/// Passing `option.None` leaves a field unchanged, including `new_budget`.
 ///
 /// ## Examples
 ///
@@ -731,10 +779,12 @@ pub fn cancel(
 ///   id,
 ///   new_title: option.Some("Need more Odin developers"),
 ///   new_description: option.None,
+///   new_budget: option.None,
 /// )
 ///
 /// case result {
 ///   Ok(demand) -> handle_data(demand)
+///   Error(demand.InvalidBudget) -> wisp.bad_request()
 ///   Error(demand.NotFound(_)) -> wisp.not_found()
 ///   Error(_) -> wisp.internal_server_error()
 /// }
@@ -744,14 +794,31 @@ pub fn update(
   id: uuid.Uuid,
   new_title title: Option(String),
   new_description description: Option(String),
+  new_budget budget: option.Option(Float),
 ) -> Result(Demand, DemandError) {
-  let title = option.unwrap(title, or: "")
-  let description = option.unwrap(description, or: "")
+  use budget <- result.try(case budget {
+    Some(n) if n >. 0.0 && n <=. max_budget -> Ok(Some(n))
 
-  use returned <- result.try(
-    sql.update(database, id, title, description)
-    |> result.map_error(DatabaseError),
-  )
+    Some(0.0) | None -> Ok(None)
+    Some(_) -> Error(InvalidBudget)
+  })
+
+  let query_result =
+    sql.update(
+      database,
+      id,
+      option.unwrap(title, or: ""),
+      option.unwrap(description, or: ""),
+      option.unwrap(budget, or: 0.0),
+    )
+
+  use returned <- result.try(case query_result {
+    Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->
+      Error(InvalidBudget)
+
+    Ok(data) -> Ok(data)
+    Error(error) -> Error(DatabaseError(error))
+  })
 
   use row <- result.map(
     list.first(returned.rows)
@@ -764,6 +831,7 @@ pub fn update(
     title: row.title,
     description: row.description,
     status: status_from_enum(row.demand_status),
+    budget: row.budget,
     created_at: row.created_at,
     updated_at: row.updated_at,
   )
@@ -802,6 +870,7 @@ pub fn delete(
     title: row.title,
     description: row.description,
     status: status_from_enum(row.demand_status),
+    budget: row.budget,
     created_at: row.created_at,
     updated_at: row.updated_at,
   )
@@ -973,7 +1042,8 @@ pub fn get_applications(
 /// ## Examples
 ///
 /// ```gleam
-/// let result = demand.browse_open_demands(context.database, limit: 200, offset: 0)
+/// let result =
+///   demand.browse_open_demands(context.database, limit: 200, offset: 0)
 ///
 /// case result {
 ///   Ok(data) -> wisp.ok()
@@ -997,8 +1067,97 @@ pub fn browse_open_demands(
       title: row.title,
       description: row.description,
       status: status_from_enum(row.demand_status),
+      budget: row.budget,
       created_at: row.created_at,
       updated_at: row.updated_at,
     )
   })
+}
+
+/// Remove a demand's budget, setting it to null.
+///
+/// ## Examples
+///
+/// ```gleam
+/// case demand.remove_budget(context.database, id) {
+///   Ok(updated) -> wisp.ok()
+///   Error(demand.NotFound(_)) -> wisp.not_found()
+///   Error(_) -> wisp.internal_server_error()
+/// }
+/// ```
+pub fn remove_budget(
+  database: pog.Connection,
+  id: uuid.Uuid,
+) -> Result(Demand, DemandError) {
+  use returned <- result.try(
+    sql.remove_budget(database, id)
+    |> result.map_error(DatabaseError),
+  )
+
+  use row <- result.map(
+    list.first(returned.rows)
+    |> result.replace_error(NotFound(id)),
+  )
+
+  Demand(
+    id: row.id,
+    company_id: row.company_id,
+    title: row.title,
+    description: row.description,
+    status: status_from_enum(row.demand_status),
+    budget: row.budget,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  )
+}
+
+/// Updates a demand's budget, it needs to be a positive value.
+///
+/// ## Examples
+///
+/// ```gleam
+/// case demand.update_budget(context.database, id, value) {
+///   Ok(updated) -> wisp.ok()
+///   Error(demand.InvalidBudget) -> wisp.response(400)
+///   Error(demand.NotFound(_)) -> wisp.not_found()
+///   Error(_) -> wisp.internal_server_error()
+/// }
+/// ```
+pub fn update_budget(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  budget: Float,
+) -> Result(Demand, DemandError) {
+  // If the budget set to 0, we can just set it to NULL
+  use <- bool.guard(budget == 0.0, return: remove_budget(database, id))
+
+  // Check if its between the constraints
+  use <- bool.guard(
+    budget <. 0.0 || budget >. max_budget,
+    return: Error(InvalidBudget),
+  )
+
+  use returned <- result.try(case sql.update_budget(database, id, budget) {
+    Error(pog.ConstraintViolated(constraint: "demand_budget_check", ..)) ->
+      Error(InvalidBudget)
+
+    Ok(data) -> Ok(data)
+    Error(error) -> Error(DatabaseError(error))
+  })
+
+  use row <- result.map(
+    list.first(returned.rows)
+    |> result.replace_error(NotFound(id)),
+  )
+
+  Demand(
+    id: row.id,
+    company_id: row.company_id,
+    title: row.title,
+    description: row.description,
+    status: status_from_enum(row.demand_status),
+    budget: row.budget,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  )
 }

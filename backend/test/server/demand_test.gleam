@@ -1,3 +1,4 @@
+import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
 import server/company
@@ -14,6 +15,7 @@ pub fn register_demand_test() -> Nil {
   let title = "dummy"
   let description = "description"
   let status = demand.Open
+  let budget = Some(32_000.0)
 
   let assert Ok(demand) =
     demand.register(
@@ -22,14 +24,31 @@ pub fn register_demand_test() -> Nil {
       title:,
       description:,
       status:,
+      budget:,
     )
 
   assert demand.company_id == company.id
   assert demand.title == title
   assert demand.description == description
   assert demand.status == status
+  assert demand.budget == budget
 
   Nil
+}
+
+pub fn register_demand_invalid_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Error(demand.InvalidBudget) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "wibble",
+      description: "wobble",
+      status: demand.Open,
+      budget: Some(-1000.0),
+    )
 }
 
 pub fn register_demand_missing_company_test() -> Nil {
@@ -43,6 +62,7 @@ pub fn register_demand_missing_company_test() -> Nil {
       title: "dummy",
       description: "dummy",
       status: demand.Open,
+      budget: None,
     )
 
   assert returned == missing_id
@@ -709,16 +729,37 @@ pub fn update_demand_test() -> Nil {
   let demand = dummy.new_demand(context.database, from: company.id)
 
   let new_title = "This is a new title"
+  let budget = Some(24_000.0)
   let assert Ok(returned) =
     demand.update(
       context.database,
       demand.id,
       new_title: Some(new_title),
       new_description: None,
+      new_budget: budget,
     )
 
   assert returned.id == demand.id
   assert returned.title == new_title
+  assert returned.budget == budget
+
+  Nil
+}
+
+pub fn update_demand_invalid_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let assert Error(demand.InvalidBudget) =
+    demand.update(
+      context.database,
+      demand.id,
+      new_title: None,
+      new_description: None,
+      new_budget: Some(-2000.0),
+    )
 
   Nil
 }
@@ -733,6 +774,7 @@ pub fn update_missing_demand_test() -> Nil {
       missing_id,
       new_title: None,
       new_description: None,
+      new_budget: None,
     )
 
   assert returned == missing_id
@@ -1129,6 +1171,114 @@ pub fn browse_open_demands_empty_test() -> Nil {
 
   let assert Ok([]) =
     demand.browse_open_demands(context.database, limit: 100, offset: 0)
+
+  Nil
+}
+
+pub fn demand_decoding_roundtrip_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let encoded =
+    demand.to_json(demand)
+    |> json.to_string
+
+  let assert Ok(decoded) = json.parse(encoded, demand.decoder())
+  assert decoded == demand
+
+  Nil
+}
+
+pub fn remove_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Ok(demand) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "",
+      description: "",
+      status: demand.Open,
+      budget: Some(23_000.0),
+    )
+
+  let assert Ok(returned) = demand.remove_budget(context.database, demand.id)
+  assert returned.id == demand.id
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn remove_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let missing_id = uuid.v7()
+  let assert Error(demand.NotFound(returned)) =
+    demand.remove_budget(context.database, missing_id)
+
+  assert returned == missing_id
+
+  Nil
+}
+
+pub fn update_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let missing_id = uuid.v7()
+  let assert Error(demand.NotFound(returned)) =
+    demand.update_budget(context.database, missing_id, 2000.0)
+
+  assert returned == missing_id
+
+  Nil
+}
+
+pub fn update_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Ok(demand) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "",
+      description: "",
+      status: demand.Open,
+      budget: None,
+    )
+
+  let new_budget = 32_000.0
+  let assert Ok(returned) =
+    demand.update_budget(context.database, demand.id, new_budget)
+
+  assert returned.id == demand.id
+  assert returned.budget == Some(new_budget)
+
+  Nil
+}
+
+pub fn update_demand_budget_max_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let assert Ok(demand) =
+    demand.register(
+      context.database,
+      company_id: company.id,
+      title: "",
+      description: "",
+      status: demand.Open,
+      budget: None,
+    )
+
+  let new_budget = demand.max_budget
+  let assert Ok(returned) =
+    demand.update_budget(context.database, demand.id, new_budget)
+
+  assert returned.budget == Some(new_budget)
 
   Nil
 }

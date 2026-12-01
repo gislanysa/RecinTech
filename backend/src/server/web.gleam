@@ -302,6 +302,12 @@ pub fn handle_request(request: Request, context: Context) -> Response {
     http.Patch, ["api", "company", "demand", id] ->
       update_demand(request, context.database, id)
 
+    http.Patch, ["api", "company", "demand", id, "budget"] ->
+      update_demand_budget(request, context.database, id)
+
+    http.Delete, ["api", "company", "demand", id, "budget"] ->
+      remove_demand_budget(request, context.database, id)
+
     http.Delete, ["api", "company", "demand", id] ->
       delete_demand(context.database, id)
 
@@ -386,6 +392,119 @@ pub fn handle_request(request: Request, context: Context) -> Response {
   }
 }
 
+/// ## `DELETE /api/company/demand/:id/budget`
+///
+/// Remove a demand's budget.
+///
+/// ## Response Body
+///
+/// ```json
+/// {
+///   "id": "01a173cb-9533-7ebd-87a0-590965ef3653",
+///   "company_id": "01a173cb-9533-7eb5-9522-9686fef4f2a4",
+///   "title": "Need more gleam developers",
+///   "description": "A lot more of them",
+///   "status": "open",
+///   "budget": null,
+///   "created_at": "2025-09-14T20:08:02.000Z",
+///   "updated_at": "2025-10-17T20:08:02.000Z"
+/// }
+/// ```
+///
+/// ## Status Codes
+///
+/// - **200** If successful.
+/// - **400** If the ID is not a valid UUID
+/// - **401** If not authenticated.
+/// - **403** If the session is not a Company session, or it belongs to a
+///   different Company.
+/// - **404** If the Demand is not found.
+///
+fn remove_demand_budget(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use _ <- require_demand_owner(database, demand: id, company: session.id)
+
+  case demand.remove_budget(database, id) {
+    Error(error) -> handle_demand_error(error)
+    Ok(demand) ->
+      demand.to_json(demand)
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+/// ## `PATCH /api/company/demand/:id/budget`
+///
+/// Update a demand's budget.
+///
+/// ## Request Body
+///
+/// ```json
+/// {
+///   "budget": 27000.00
+/// }
+/// ```
+///
+/// ## Response Body
+///
+/// ```json
+/// {
+///   "id": "01a173cb-9533-7ebd-87a0-590965ef3653",
+///   "company_id": "01a173cb-9533-7eb5-9522-9686fef4f2a4",
+///   "title": "Need more gleam developers",
+///   "description": "A lot more of them",
+///   "status": "open",
+///   "budget": 27000.0,
+///   "created_at": "2025-09-14T20:08:02.000Z",
+///   "updated_at": "2025-10-17T20:08:02.000Z"
+/// }
+/// ```
+///
+/// ## Status Codes
+///
+/// - **200** If successful.
+/// - **400** If the ID is not a valid UUID, or the request body is invalid JSON
+/// - **401** If not authenticated.
+/// - **403** If the session is not a Company session, or it belongs to a
+///   different Company.
+/// - **404** If the Demand is not found.
+///
+fn update_demand_budget(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use body <- wisp.require_json(request)
+  use id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use _ <- require_demand_owner(database, demand: id, company: session.id)
+
+  let decoder = {
+    use budget <- decode.field("budget", decode.float)
+    case budget >=. 0.0 {
+      True -> decode.success(budget)
+      False -> decode.failure(0.0, "positive float")
+    }
+  }
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Invalid JSON")
+    Ok(budget) ->
+      case demand.update_budget(database, id, budget) {
+        Error(error) -> handle_demand_error(error)
+        Ok(demand) ->
+          demand.to_json(demand)
+          |> json.to_string
+          |> wisp.json_response(200)
+      }
+  }
+}
+
 fn healthcheck(database: pog.Connection) -> Response {
   let database_healthcheck =
     pog.query("select 1")
@@ -420,11 +539,14 @@ fn healthcheck(database: pog.Connection) -> Response {
 ///     "title": "Need more gleam projects",
 ///     "description": "A lot more of them",
 ///     "status": "open",
+///     "budget": 50000.0,
 ///     "created_at": "2025-09-14T20:08:02.000Z",
 ///     "updated_at": "2025-09-14T20:08:02.000Z"
 ///   }
 /// ]
 /// ```
+///
+/// - `budget`: the Demand's budget as a number, or `null` if none was set.
 ///
 /// An empty list is returned when there are no open Demands.
 ///
@@ -1386,6 +1508,7 @@ fn update_startup(
 ///   "title": "Need more gleam projects",
 ///   "description": "A lot more of them",
 ///   "status": "open",
+///   "budget": 50000.0,
 ///   "created_at": "2025-09-14T20:08:02.000Z",
 ///   "updated_at": "2025-09-14T20:08:02.000Z"
 /// }
@@ -1596,6 +1719,7 @@ fn require_demand_owner(
 ///   "title": "Need more gleam projects",
 ///   "description": "A lot more of them",
 ///   "status": "open",
+///   "budget": 50000.0,
 ///   "segments": ["01a058ae-057f-73e8-b2a0-50986559767b"],
 ///   "services": ["01a0dbb3-153a-7b84-8c3d-631788972d4a"],
 ///   "expertises": ["01a173cb-9533-7ebd-87a0-590965ef3653"],
@@ -1604,6 +1728,8 @@ fn require_demand_owner(
 /// ```
 ///
 /// - `status`: one of `"open"`, `"closed"` or `"canceled"`.
+/// - `budget`: the Demand's budget as a number, or `null` for no budget. The
+///   field is required, but its value may be `null`.
 /// - `segments`, `services`, `expertises` and `technologies`: lists of UUIDs.
 ///   The lists may be empty, but all four fields are required.
 ///
@@ -1617,6 +1743,7 @@ fn require_demand_owner(
 ///     "title": "Need more gleam projects",
 ///     "description": "A lot more of them",
 ///     "status": "open",
+///     "budget": 50000.0,
 ///     "created_at": "2025-09-14T20:08:02.000Z",
 ///     "updated_at": "2025-09-14T20:08:02.000Z"
 ///   },
@@ -1676,6 +1803,15 @@ fn register_demand(
     use description <- decode.field("description", decode.string)
     use status <- decode.field("status", demand.status_decoder())
 
+    use budget <- decode.optional_field("budget", None, {
+      use value <- decode.then(decode.float)
+      case value {
+        0.0 -> decode.success(None)
+        value if value >=. 0.0 -> decode.success(Some(value))
+        _ -> decode.failure(None, "positive float")
+      }
+    })
+
     use segments <- decode.field(
       "segments",
       decode.list(internal.uuid_decoder()),
@@ -1700,6 +1836,7 @@ fn register_demand(
       title:,
       description:,
       status:,
+      budget:,
       expertises:,
       segments:,
       services:,
@@ -1718,6 +1855,7 @@ fn register_demand(
             title: payload.title,
             description: payload.description,
             status: payload.status,
+            budget: payload.budget,
           )
           |> result.map_error(DemandError),
         )
@@ -1798,12 +1936,15 @@ fn register_demand(
 /// ```json
 /// {
 ///   "title": "new title",
-///   "description": "new description"
+///   "description": "new description",
+///   "budget": 50000.0
 /// }
 /// ```
 ///
-/// - Both fields are optional.
+/// - All fields are optional.
 /// - Empty strings are treated as missing fields.
+/// - `budget`: the Demand's new budget as a number. Omit it, or send `0`, to
+///   keep the current budget.
 ///
 /// ## Response Body
 ///
@@ -1814,6 +1955,7 @@ fn register_demand(
 ///   "title": "new title",
 ///   "description": "new description",
 ///   "status": "open",
+///   "budget": 50000.0,
 ///   "created_at": "2025-09-14T20:08:02.000Z",
 ///   "updated_at": "2025-09-14T20:08:02.000Z"
 /// }
@@ -1841,15 +1983,30 @@ fn update_demand(
   let decoder = {
     use title <- decode.optional_field("title", "", decode.string)
     use description <- decode.optional_field("description", "", decode.string)
-    decode.success(payload.UpdateDemand(title:, description:))
+    use budget <- decode.optional_field("budget", None, {
+      use value <- decode.then(decode.float)
+      case value {
+        0.0 -> decode.success(None)
+        n if n >. 0.0 && n <=. demand.max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "positive float")
+      }
+    })
+
+    decode.success(payload.UpdateDemand(title:, description:, budget:))
   }
 
   case decode.run(body, decoder) {
     Ok(payload) if session.id == owner -> {
-      let new_title = string.to_option(payload.title)
-      let new_description = string.to_option(payload.description)
+      let result =
+        demand.update(
+          database,
+          demand_id,
+          new_title: string.to_option(payload.title),
+          new_description: string.to_option(payload.description),
+          new_budget: payload.budget,
+        )
 
-      case demand.update(database, demand_id, new_title:, new_description:) {
+      case result {
         Error(error) -> handle_demand_error(error)
 
         Ok(demand) ->
@@ -1881,10 +2038,13 @@ fn update_demand(
 ///   "title": "Need more gleam projects",
 ///   "description": "A lot more of them",
 ///   "status": "open",
+///   "budget": 50000.0,
 ///   "created_at": "2025-09-14T20:08:02.000Z",
 ///   "updated_at": "2025-09-14T20:08:02.000Z"
 /// }
 /// ```
+///
+/// - `budget`: the Demand's budget as a number, or `null` if none was set.
 ///
 /// ## Status Codes
 ///
@@ -1928,6 +2088,7 @@ fn get_demand_by_id(database: pog.Connection, id: String) -> Response {
 ///     "title": "Need more gleam projects",
 ///     "description": "A lot more of them",
 ///     "status": "open",
+///     "budget": 50000.0,
 ///     "created_at": "2025-09-14T20:08:02.000Z",
 ///     "updated_at": "2025-09-14T20:08:02.000Z"
 ///   },
@@ -1937,11 +2098,14 @@ fn get_demand_by_id(database: pog.Connection, id: String) -> Response {
 ///     "title": "Need more Zig projects",
 ///     "description": "",
 ///     "status": "open",
+///     "budget": null,
 ///     "created_at": "2026-09-19T20:08:02.000Z",
 ///     "updated_at": "2026-09-19T20:08:02.000Z"
 ///   }
 /// ]
 /// ```
+///
+/// - `budget`: the Demand's budget as a number, or `null` if none was set.
 ///
 /// ## Status Codes
 ///
@@ -5235,6 +5399,8 @@ fn handle_demand_error(error: demand.DemandError) -> Response {
         <> " not found"
       }
       |> wisp.string_body(wisp.not_found(), _)
+
+    demand.InvalidBudget -> wisp.bad_request("Demand budget must be positive")
   }
 }
 
