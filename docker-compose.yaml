@@ -1,7 +1,7 @@
 services:
   # database
   postgres:
-    image: docker.io/postgres:18-alpine
+    image: docker.io/postgres:19-alpine
     restart: unless-stopped
     container_name: server_postgres
     ports: ["5432:5432"]
