@@ -66,10 +66,14 @@ function registrarCandidaturaLocal(startupId: string | undefined, demandId: stri
  *
  * Aparece no dashboard da startup (como resumo) e na página de Oportunidades.
  */
+type StatusConexaoCard = 'pendente' | 'aceito' | 'recusado'
+type StatusCandidaturaBackend = 'pending' | 'accepted' | 'declined'
+type TipoProposta = 'aceitou' | 'contraproposta'
+
 function resolverEstadoCard(
   oportunidade: Oportunidade,
-  statusPorDemanda: Map<string, 'pending' | 'accepted' | 'declined'>,
-  statusPorEmpresa: Map<string, 'pendente' | 'aceito' | 'recusado'>,
+  statusPorDemanda: Map<string, StatusCandidaturaBackend>,
+  statusPorEmpresa: Map<string, StatusConexaoCard>,
   idsCandidatados: Set<string>,
 ): EstadoDoCard | undefined {
   const stDemanda = statusPorDemanda.get(oportunidade.id)
@@ -85,7 +89,7 @@ function resolverEstadoCard(
 
 function construirEstadosIniciais(
   oportunidades: Oportunidade[],
-  candidaturasApi: Array<{ demand: string; status: 'pending' | 'accepted' | 'declined' }>,
+  candidaturasApi: Array<{ demand: string; status: StatusCandidaturaBackend }>,
   conexoes: Conexao[],
   startupAtualId: string | undefined,
 ): Record<string, EstadoDoCard> {
@@ -93,11 +97,11 @@ function construirEstadosIniciais(
     ...obterCandidaturasLocais(startupAtualId),
     ...candidaturasApi.map((c) => c.demand),
   ])
-  const statusPorEmpresa = new Map<string, 'pendente' | 'aceito' | 'recusado'>()
+  const statusPorEmpresa = new Map<string, StatusConexaoCard>()
   for (const c of conexoes) {
     if (c.company_id) statusPorEmpresa.set(c.company_id, c.status)
   }
-  const statusPorDemanda = new Map<string, 'pending' | 'accepted' | 'declined'>()
+  const statusPorDemanda = new Map<string, StatusCandidaturaBackend>()
   for (const c of candidaturasApi) {
     statusPorDemanda.set(c.demand, c.status)
   }
@@ -111,7 +115,7 @@ function construirEstadosIniciais(
 }
 
 function montarMensagemCandidatura(
-  tipoProposta: 'aceitou' | 'contraproposta',
+  tipoProposta: TipoProposta,
   valorFinal: number | undefined,
   orcamento: number | undefined,
 ): string {

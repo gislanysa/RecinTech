@@ -416,11 +416,11 @@ function GrupoChipsPerfil({
   titulo,
   itens,
   vazio,
-}: {
+}: Readonly<{
   titulo: string
   itens: string[]
   vazio: string
-}) {
+}>) {
   return (
     <div>
       <h3 className="text-sm font-semibold text-ink-900">{titulo}</h3>
@@ -446,11 +446,11 @@ function SidebarPerfilStartup({
   startup,
   urlSite,
   estagioCurto,
-}: {
+}: Readonly<{
   startup: StartupCatalogo
   urlSite: string
   estagioCurto: string
-}) {
+}>) {
   return (
     <aside className="space-y-4">
       {urlSite && (
