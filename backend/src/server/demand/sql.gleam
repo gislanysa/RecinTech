@@ -5,6 +5,7 @@
 ////
 
 import gleam/dynamic/decode
+import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
 import pog
 import youid/uuid.{type Uuid}
@@ -107,9 +108,8 @@ pub fn assign_expertise(
 WITH assigned AS (
     INSERT INTO
         public.demand_expertise (demand_id, expertise_id)
-    SELECT
-        $1::uuid AS demand_id,
-        $2::uuid AS expertise_id
+    VALUES
+        ($1::uuid, $2::uuid)
     RETURNING
         expertise_id
 )
@@ -159,19 +159,18 @@ pub fn assign_segment(
 WITH assigned AS (
     INSERT INTO
         public.demand_segment (demand_id, segment_id)
-    SELECT
-        $1::uuid AS demand_id,
-        $2::uuid AS segment_id
+    VALUES
+        ($1::uuid, $2::uuid)
     RETURNING
         segment_id
 )
 SELECT
-    s.id,
-    s.name,
-    s.description
+    segment.id,
+    segment.name,
+    segment.description
 FROM
-    public.segment AS s
-    INNER JOIN assigned AS a ON a.segment_id = s.id;
+    public.segment
+    INNER JOIN assigned ON assigned.segment_id = segment.id;
 "
   |> pog.query
   |> pog.parameter(pog.text(uuid.to_string(arg_1)))
@@ -211,9 +210,8 @@ pub fn assign_service(
 WITH assigned AS (
     INSERT INTO
         public.demand_service (demand_id, service_id)
-    SELECT
-        $1::uuid AS demand_id,
-        $2::uuid AS service_id
+    VALUES
+        ($1::uuid, $2::uuid)
     RETURNING
         service_id
 )
@@ -263,9 +261,8 @@ pub fn assign_technology(
 WITH assigned AS (
     INSERT INTO
         public.demand_technology (demand_id, technology_id)
-    SELECT
-        $1::uuid AS demand_id,
-        $2::uuid AS technology_id
+    VALUES
+        ($1::uuid, $2::uuid)
     RETURNING
         technology_id
 )
@@ -297,6 +294,7 @@ pub type BrowseOpenDemandsRow {
     title: String,
     description: String,
     demand_status: DemandStatus,
+    budget: Option(Float),
     created_at: Timestamp,
     updated_at: Timestamp,
   )
@@ -318,14 +316,16 @@ pub fn browse_open_demands(
     use title <- decode.field(2, decode.string)
     use description <- decode.field(3, decode.string)
     use demand_status <- decode.field(4, demand_status_decoder())
-    use created_at <- decode.field(5, pog.timestamp_decoder())
-    use updated_at <- decode.field(6, pog.timestamp_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
     decode.success(BrowseOpenDemandsRow(
       id:,
       company_id:,
       title:,
       description:,
       demand_status:,
+      budget:,
       created_at:,
       updated_at:,
     ))
@@ -338,6 +338,7 @@ SELECT
     demand.title,
     demand.description,
     demand.demand_status,
+    demand.budget,
     demand.created_at,
     demand.updated_at
 FROM
@@ -436,6 +437,7 @@ pub type DeleteRow {
     title: String,
     description: String,
     demand_status: DemandStatus,
+    budget: Option(Float),
     created_at: Timestamp,
     updated_at: Timestamp,
   )
@@ -456,14 +458,16 @@ pub fn delete(
     use title <- decode.field(2, decode.string)
     use description <- decode.field(3, decode.string)
     use demand_status <- decode.field(4, demand_status_decoder())
-    use created_at <- decode.field(5, pog.timestamp_decoder())
-    use updated_at <- decode.field(6, pog.timestamp_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
     decode.success(DeleteRow(
       id:,
       company_id:,
       title:,
       description:,
       demand_status:,
+      budget:,
       created_at:,
       updated_at:,
     ))
@@ -480,6 +484,7 @@ RETURNING
     demand.title,
     demand.description,
     demand.demand_status,
+    demand.budget,
     demand.created_at,
     demand.updated_at;
 "
@@ -540,6 +545,7 @@ pub type GetRow {
     title: String,
     description: String,
     demand_status: DemandStatus,
+    budget: Option(Float),
     created_at: Timestamp,
     updated_at: Timestamp,
   )
@@ -560,14 +566,16 @@ pub fn get(
     use title <- decode.field(2, decode.string)
     use description <- decode.field(3, decode.string)
     use demand_status <- decode.field(4, demand_status_decoder())
-    use created_at <- decode.field(5, pog.timestamp_decoder())
-    use updated_at <- decode.field(6, pog.timestamp_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
     decode.success(GetRow(
       id:,
       company_id:,
       title:,
       description:,
       demand_status:,
+      budget:,
       created_at:,
       updated_at:,
     ))
@@ -580,6 +588,7 @@ SELECT
     demand.title,
     demand.description,
     demand.demand_status,
+    demand.budget,
     demand.created_at,
     demand.updated_at
 FROM
@@ -847,6 +856,7 @@ pub type RegisterRow {
     title: String,
     description: String,
     demand_status: DemandStatus,
+    budget: Option(Float),
     created_at: Timestamp,
     updated_at: Timestamp,
   )
@@ -863,6 +873,7 @@ pub fn register(
   arg_2: String,
   arg_3: String,
   arg_4: DemandStatus,
+  arg_5: Float,
 ) -> Result(pog.Returned(RegisterRow), pog.QueryError) {
   let decoder = {
     use id <- decode.field(0, uuid_decoder())
@@ -870,14 +881,16 @@ pub fn register(
     use title <- decode.field(2, decode.string)
     use description <- decode.field(3, decode.string)
     use demand_status <- decode.field(4, demand_status_decoder())
-    use created_at <- decode.field(5, pog.timestamp_decoder())
-    use updated_at <- decode.field(6, pog.timestamp_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
     decode.success(RegisterRow(
       id:,
       company_id:,
       title:,
       description:,
       demand_status:,
+      budget:,
       created_at:,
       updated_at:,
     ))
@@ -889,14 +902,16 @@ INSERT INTO
         company_id,
         title,
         description,
-        demand_status
+        demand_status,
+        budget
     )
 VALUES
     (
         $1::uuid,
         $2::text,
         $3::text,
-        $4::demand_status
+        $4::demand_status,
+        nullif($5::numeric, 0)
     )
 RETURNING
     id,
@@ -904,6 +919,7 @@ RETURNING
     title,
     description,
     demand_status,
+    budget,
     created_at,
     updated_at;
 "
@@ -912,6 +928,80 @@ RETURNING
   |> pog.parameter(pog.text(arg_2))
   |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(demand_status_encoder(arg_4))
+  |> pog.parameter(pog.float(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `remove_budget` query
+/// defined in `./src/server/demand/sql/remove_budget.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RemoveBudgetRow {
+  RemoveBudgetRow(
+    id: Uuid,
+    company_id: Uuid,
+    title: String,
+    description: String,
+    demand_status: DemandStatus,
+    budget: Option(Float),
+    created_at: Timestamp,
+    updated_at: Timestamp,
+  )
+}
+
+/// remove a demand's budget, setting it to null
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn remove_budget(
+  db: pog.Connection,
+  demand_id: Uuid,
+) -> Result(pog.Returned(RemoveBudgetRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use company_id <- decode.field(1, uuid_decoder())
+    use title <- decode.field(2, decode.string)
+    use description <- decode.field(3, decode.string)
+    use demand_status <- decode.field(4, demand_status_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
+    decode.success(RemoveBudgetRow(
+      id:,
+      company_id:,
+      title:,
+      description:,
+      demand_status:,
+      budget:,
+      created_at:,
+      updated_at:,
+    ))
+  }
+
+  "-- remove a demand's budget, setting it to null
+UPDATE
+    demand
+SET
+    budget = NULL,
+    updated_at = CURRENT_TIMESTAMP
+WHERE
+    demand.id = $1
+RETURNING
+    id,
+    company_id,
+    title,
+    description,
+    demand_status,
+    budget,
+    created_at,
+    updated_at;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(demand_id)))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -1137,6 +1227,7 @@ pub type UpdateRow {
     title: String,
     description: String,
     demand_status: DemandStatus,
+    budget: Option(Float),
     created_at: Timestamp,
     updated_at: Timestamp,
   )
@@ -1152,6 +1243,7 @@ pub fn update(
   demand_id: Uuid,
   arg_2: String,
   arg_3: String,
+  arg_4: Float,
 ) -> Result(pog.Returned(UpdateRow), pog.QueryError) {
   let decoder = {
     use id <- decode.field(0, uuid_decoder())
@@ -1159,14 +1251,16 @@ pub fn update(
     use title <- decode.field(2, decode.string)
     use description <- decode.field(3, decode.string)
     use demand_status <- decode.field(4, demand_status_decoder())
-    use created_at <- decode.field(5, pog.timestamp_decoder())
-    use updated_at <- decode.field(6, pog.timestamp_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
     decode.success(UpdateRow(
       id:,
       company_id:,
       title:,
       description:,
       demand_status:,
+      budget:,
       created_at:,
       updated_at:,
     ))
@@ -1178,6 +1272,7 @@ UPDATE
 SET
     title = coalesce(nullif($2::text, ''), title),
     description = coalesce(nullif($3::text, ''), description),
+    budget = coalesce(nullif($4::numeric, 0), budget),
     updated_at = CURRENT_TIMESTAMP
 WHERE
     demand.id = $1
@@ -1187,6 +1282,7 @@ RETURNING
     demand.title,
     demand.description,
     demand.demand_status,
+    demand.budget,
     demand.created_at,
     demand.updated_at
 "
@@ -1194,6 +1290,82 @@ RETURNING
   |> pog.parameter(pog.text(uuid.to_string(demand_id)))
   |> pog.parameter(pog.text(arg_2))
   |> pog.parameter(pog.text(arg_3))
+  |> pog.parameter(pog.float(arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `update_budget` query
+/// defined in `./src/server/demand/sql/update_budget.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type UpdateBudgetRow {
+  UpdateBudgetRow(
+    id: Uuid,
+    company_id: Uuid,
+    title: String,
+    description: String,
+    demand_status: DemandStatus,
+    budget: Option(Float),
+    created_at: Timestamp,
+    updated_at: Timestamp,
+  )
+}
+
+/// updates a demand's budget
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_budget(
+  db: pog.Connection,
+  demand_id: Uuid,
+  arg_2: Float,
+) -> Result(pog.Returned(UpdateBudgetRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use company_id <- decode.field(1, uuid_decoder())
+    use title <- decode.field(2, decode.string)
+    use description <- decode.field(3, decode.string)
+    use demand_status <- decode.field(4, demand_status_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
+    decode.success(UpdateBudgetRow(
+      id:,
+      company_id:,
+      title:,
+      description:,
+      demand_status:,
+      budget:,
+      created_at:,
+      updated_at:,
+    ))
+  }
+
+  "-- updates a demand's budget
+UPDATE
+    demand
+SET
+    budget = $2,
+    updated_at = CURRENT_TIMESTAMP
+WHERE
+    demand.id = $1
+RETURNING
+    id,
+    company_id,
+    title,
+    description,
+    demand_status,
+    budget,
+    created_at,
+    updated_at;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(demand_id)))
+  |> pog.parameter(pog.float(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -1211,6 +1383,7 @@ pub type UpdateStatusRow {
     title: String,
     description: String,
     demand_status: DemandStatus,
+    budget: Option(Float),
     created_at: Timestamp,
     updated_at: Timestamp,
   )
@@ -1232,14 +1405,16 @@ pub fn update_status(
     use title <- decode.field(2, decode.string)
     use description <- decode.field(3, decode.string)
     use demand_status <- decode.field(4, demand_status_decoder())
-    use created_at <- decode.field(5, pog.timestamp_decoder())
-    use updated_at <- decode.field(6, pog.timestamp_decoder())
+    use budget <- decode.field(5, decode.optional(pog.numeric_decoder()))
+    use created_at <- decode.field(6, pog.timestamp_decoder())
+    use updated_at <- decode.field(7, pog.timestamp_decoder())
     decode.success(UpdateStatusRow(
       id:,
       company_id:,
       title:,
       description:,
       demand_status:,
+      budget:,
       created_at:,
       updated_at:,
     ))
@@ -1259,6 +1434,7 @@ RETURNING
     demand.title,
     demand.description,
     demand.demand_status,
+    demand.budget,
     demand.created_at,
     demand.updated_at;
 "

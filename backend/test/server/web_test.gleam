@@ -5,6 +5,7 @@ import gleam/http/response
 import gleam/int
 import gleam/json
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/uri
 import server/cnpj
@@ -448,20 +449,15 @@ pub fn require_session_test() -> Nil {
   let startup = dummy.new_startup(context.database)
 
   let handle_request = fn(request) {
-    let request =
-      dummy.with_session(
-        request,
-        context,
-        web.Startup(startup.id),
-        startup.email,
-      )
-
+    let request = dummy.with_startup_session(request, context, startup)
     use _ <- web.require_session(request)
     wisp.ok()
   }
 
-  let request = simulate.browser_request(http.Get, "/")
-  let response = handle_request(request)
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
   assert response.status == 200
 
   Nil
@@ -473,8 +469,10 @@ pub fn require_session_missing_token_test() -> Nil {
     wisp.ok()
   }
 
-  let request = simulate.request(http.Get, "/")
-  let response = handle_request(request)
+  let response =
+    simulate.request(http.Get, "/")
+    |> handle_request
+
   assert response.status == 401
 
   Nil
@@ -484,9 +482,9 @@ pub fn restore_session_test() -> Nil {
   use context <- server_test.with_context()
 
   let startup = dummy.new_startup(context.database)
-  let request = simulate.browser_request(http.Get, "/api/auth/restore")
   let response =
-    dummy.with_session(request, context, web.Startup(startup.id), startup.email)
+    simulate.browser_request(http.Get, "/api/auth/restore")
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -625,7 +623,7 @@ pub fn update_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -661,7 +659,7 @@ pub fn update_startup_partial_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -701,7 +699,7 @@ pub fn update_startup_ignores_empty_strings_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -730,7 +728,7 @@ pub fn update_startup_invalid_json_test() -> Nil {
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -745,7 +743,7 @@ pub fn update_startup_invalid_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, "/api/startup/wibble")
     |> simulate.json_body(json.object([]))
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -761,7 +759,7 @@ pub fn update_missing_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(json.object([]))
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -781,7 +779,7 @@ pub fn update_startup_email_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -801,7 +799,7 @@ pub fn update_startup_cnpj_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -825,7 +823,7 @@ pub fn update_startup_invalid_fields_test() -> Nil {
     let response =
       simulate.browser_request(http.Patch, endpoint)
       |> simulate.json_body(body)
-      |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+      |> dummy.with_startup_session(context, startup)
       |> web.handle_request(context)
 
     assert response.status == 400
@@ -838,10 +836,9 @@ pub fn refresh_session_test() -> Nil {
   use context <- server_test.with_context()
 
   let company = dummy.new_company(context.database)
-  let request = simulate.browser_request(http.Get, "/api/auth/refresh")
-
   let response =
-    dummy.with_session(request, context, web.Company(company.id), company.email)
+    simulate.browser_request(http.Get, "/api/auth/refresh")
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 204
@@ -881,7 +878,7 @@ pub fn assign_segment_to_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -914,7 +911,7 @@ pub fn assign_segment_to_startup_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -937,7 +934,7 @@ pub fn assign_technology_to_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -970,7 +967,7 @@ pub fn assign_technology_to_startup_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -993,7 +990,7 @@ pub fn assign_expertise_to_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -1026,7 +1023,7 @@ pub fn assign_expertise__to_startup_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -1049,7 +1046,7 @@ pub fn assign_service_to_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -1082,7 +1079,7 @@ pub fn assign_service_to_startup__conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -1107,7 +1104,7 @@ pub fn unassign_segment_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1137,7 +1134,7 @@ pub fn unassign_missing_segment_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -1156,7 +1153,7 @@ pub fn unassign_segment_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1167,7 +1164,7 @@ pub fn unassign_segment_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1192,7 +1189,7 @@ pub fn unassign_service_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1221,7 +1218,7 @@ pub fn unassign_missing_service_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -1240,7 +1237,7 @@ pub fn unassign_service_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1251,7 +1248,7 @@ pub fn unassign_service_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1276,7 +1273,7 @@ pub fn unassign_expertise_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1305,7 +1302,7 @@ pub fn unassign_missing_expertise_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -1325,7 +1322,7 @@ pub fn unassign_expertise_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1336,7 +1333,7 @@ pub fn unassign_expertise_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1365,7 +1362,7 @@ pub fn unassign_technology_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1394,7 +1391,7 @@ pub fn unassign_missing_technology_from_startup_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -1424,7 +1421,7 @@ pub fn unassign_technology_from_startup_invalid_startup_id_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1874,7 +1871,7 @@ pub fn update_company_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1909,7 +1906,7 @@ pub fn update_company_partial_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1946,7 +1943,7 @@ pub fn update_company_ignores_empty_strings_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -1974,7 +1971,7 @@ pub fn update_company_invalid_json_test() -> Nil {
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -1989,7 +1986,7 @@ pub fn update_company_invalid_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, "/api/company/wibble")
     |> simulate.json_body(json.object([]))
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -2005,7 +2002,7 @@ pub fn update_missing_company_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(json.object([]))
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -2025,7 +2022,7 @@ pub fn update_company_email_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2045,7 +2042,7 @@ pub fn update_company_cnpj_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2069,7 +2066,7 @@ pub fn update_company_invalid_fields_test() -> Nil {
     let response =
       simulate.browser_request(http.Patch, endpoint)
       |> simulate.json_body(body)
-      |> dummy.with_session(context, web.Company(company.id), company.email)
+      |> dummy.with_company_session(context, company)
       |> web.handle_request(context)
 
     assert response.status == 400
@@ -2084,7 +2081,7 @@ pub fn logout_test() -> Nil {
   let company = dummy.new_company(context.database)
   let response =
     simulate.browser_request(http.Post, "/api/auth/logout")
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 204
@@ -2153,6 +2150,7 @@ pub fn register_demand_test() -> Nil {
       #("title", json.string("wibble")),
       #("description", json.string("description")),
       #("status", demand.status_to_json(demand.Open)),
+      #("budget", json.float(3000.0)),
       #("segments", json.array([segment.id], internal.uuid_to_json)),
       #("services", json.array([service.id], internal.uuid_to_json)),
       #("expertises", json.array([expertise.id], internal.uuid_to_json)),
@@ -2163,7 +2161,7 @@ pub fn register_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -2196,7 +2194,7 @@ pub fn register_demand_test() -> Nil {
   Nil
 }
 
-pub fn register_demand_without_assignments_test() -> Nil {
+pub fn register_demand_missing_budget_test() -> Nil {
   use context <- server_test.with_context()
 
   let company = dummy.new_company(context.database)
@@ -2205,7 +2203,8 @@ pub fn register_demand_without_assignments_test() -> Nil {
     json.object([
       #("title", json.string("wibble")),
       #("description", json.string("description")),
-      #("status", demand.status_to_json(demand.Closed)),
+      #("status", demand.status_to_json(demand.Open)),
+      // #("budget", json.null()),
       #("segments", json.array([], internal.uuid_to_json)),
       #("services", json.array([], internal.uuid_to_json)),
       #("expertises", json.array([], internal.uuid_to_json)),
@@ -2216,7 +2215,43 @@ pub fn register_demand_without_assignments_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 201
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(demand) =
+    json.parse(body, decode.at(["demand"], demand.decoder()))
+
+  assert demand.budget == None
+
+  Nil
+}
+
+pub fn register_demand_without_assignments_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+
+  let body =
+    json.object([
+      #("title", json.string("wibble")),
+      #("description", json.string("description")),
+      #("status", demand.status_to_json(demand.Closed)),
+      #("budget", json.float(2200.5)),
+      #("segments", json.array([], internal.uuid_to_json)),
+      #("services", json.array([], internal.uuid_to_json)),
+      #("expertises", json.array([], internal.uuid_to_json)),
+      #("technologies", json.array([], internal.uuid_to_json)),
+    ])
+
+  let endpoint = "/api/company/" <> uuid.to_string(company.id) <> "/demand"
+  let response =
+    simulate.browser_request(http.Post, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -2241,6 +2276,7 @@ pub fn register_demand_invalid_company_id_test() -> Nil {
       #("title", json.string("wibble")),
       #("description", json.string("description")),
       #("status", demand.status_to_json(demand.Closed)),
+      #("budget", json.float(00.0)),
       #("segments", json.array([], internal.uuid_to_json)),
       #("services", json.array([], internal.uuid_to_json)),
       #("expertises", json.array([], internal.uuid_to_json)),
@@ -2250,7 +2286,7 @@ pub fn register_demand_invalid_company_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, "/api/company/wibble/demand")
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -2268,7 +2304,7 @@ pub fn register_demand_invalid_json_test() -> Nil {
     simulate.browser_request(http.Post, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -2286,6 +2322,7 @@ pub fn register_demand_missing_company_test() -> Nil {
       #("title", json.string("wibble")),
       #("description", json.string("description")),
       #("status", demand.status_to_json(demand.Closed)),
+      #("budget", json.float(00.0)),
       #("segments", json.array([], internal.uuid_to_json)),
       #("services", json.array([], internal.uuid_to_json)),
       #("expertises", json.array([], internal.uuid_to_json)),
@@ -2296,7 +2333,7 @@ pub fn register_demand_missing_company_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -2316,6 +2353,7 @@ pub fn register_demand_duplicate_assignment_test() -> Nil {
       #("description", json.string("description")),
       #("status", demand.status_to_json(demand.Closed)),
       #("segments", json.array([segment.id, segment.id], internal.uuid_to_json)),
+      #("budget", json.float(00.0)),
       #("services", json.array([], internal.uuid_to_json)),
       #("expertises", json.array([], internal.uuid_to_json)),
       #("technologies", json.array([], internal.uuid_to_json)),
@@ -2325,7 +2363,7 @@ pub fn register_demand_duplicate_assignment_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2489,7 +2527,7 @@ pub fn assign_segment_to_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -2522,7 +2560,7 @@ pub fn assign_segment_to_demand_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2548,7 +2586,7 @@ pub fn unassign_segment_from_demand_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -2578,7 +2616,7 @@ pub fn unassign_missing_segment_from_demand_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -2601,7 +2639,7 @@ pub fn assign_service_to_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -2632,7 +2670,7 @@ pub fn assign_service_to_demand_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2658,7 +2696,7 @@ pub fn unassign_demand_from_service_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -2688,7 +2726,7 @@ pub fn unassign_missing_service_from_demand_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -2711,7 +2749,7 @@ pub fn assign_technology_to_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -2742,7 +2780,7 @@ pub fn assign_technology_to_demand_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2768,7 +2806,7 @@ pub fn unassign_demand_from_technology_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -2798,7 +2836,7 @@ pub fn unassign_missing_technology_from_demand_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -2822,7 +2860,7 @@ pub fn assign_expertise_to_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -2854,7 +2892,7 @@ pub fn assign_expertise_to_demand_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -2880,7 +2918,7 @@ pub fn unassign_demand_from_expertise_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -2910,7 +2948,7 @@ pub fn unassign_missing_expertise_from_demand_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -2930,7 +2968,7 @@ pub fn assign_segment_to_missing_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -2951,7 +2989,7 @@ pub fn assign_missing_segment_to_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -2970,7 +3008,7 @@ pub fn assign_segment_to_demand_invalid_demand_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, "/api/company/demand/wibble/segment")
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -2987,7 +3025,7 @@ pub fn delete_demand_test() -> Nil {
   let endpoint = "/api/company/demand/" <> uuid.to_string(demand.id)
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3009,7 +3047,7 @@ pub fn delete_missing_demand_test() -> Nil {
   let endpoint = "/api/company/demand/" <> uuid.v7_string()
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -3033,7 +3071,7 @@ pub fn update_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3068,7 +3106,7 @@ pub fn update_demand_partial_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3103,7 +3141,7 @@ pub fn update_demand_ignores_empty_fields_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3133,7 +3171,7 @@ pub fn update_demand_invalid_json_test() -> Nil {
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -3154,7 +3192,7 @@ pub fn update_demand_invalid_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, "/api/company/demand/wibble")
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -3176,7 +3214,7 @@ pub fn update_missing_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -3210,7 +3248,7 @@ pub fn update_demand_requires_demand_owner_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -3218,12 +3256,311 @@ pub fn update_demand_requires_demand_owner_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(other.id), other.email)
+    |> dummy.with_company_session(context, other)
     |> web.handle_request(context)
   assert response.status == 403
 
   let assert Ok(persisted) = demand.get(context.database, record.id)
   assert persisted.title == record.title
+
+  Nil
+}
+
+pub fn update_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.budget == Some(27_000.0)
+
+  Nil
+}
+
+pub fn update_demand_budget_zero_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+  let assert Ok(_) = demand.update_budget(context.database, demand.id, 27_000.0)
+
+  // a zero budget removes the demand's budget
+  let body = json.object([#("budget", json.float(0.0))])
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn update_demand_budget_invalid_json_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.string_body("{not valid json")
+    |> request.set_header("content-type", "application/json")
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 400
+
+  Nil
+}
+
+pub fn update_demand_budget_invalid_body_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+
+  let invalid_bodies = [
+    // missing budget
+    json.object([]),
+    // negative budget
+    json.object([#("budget", json.float(-1.0))]),
+  ]
+
+  list.each(invalid_bodies, fn(body) {
+    let response =
+      simulate.browser_request(http.Patch, endpoint)
+      |> simulate.json_body(body)
+      |> dummy.with_company_session(context, company)
+      |> web.handle_request(context)
+
+    assert response.status == 400
+  })
+
+  Nil
+}
+
+pub fn update_demand_budget_invalid_id_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let response =
+    simulate.browser_request(http.Patch, "/api/company/demand/wibble/budget")
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 400
+
+  Nil
+}
+
+pub fn update_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let endpoint = "/api/company/demand/" <> uuid.v7_string() <> "/budget"
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 404
+
+  Nil
+}
+
+pub fn update_demand_budget_requires_demand_owner_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let owner_company = dummy.new_company(context.database)
+  let other_company = dummy.new_company(context.database)
+
+  let startup = dummy.new_startup(context.database)
+  let demand = dummy.new_demand(context.database, from: owner_company.id)
+
+  let body = json.object([#("budget", json.float(27_000.0))])
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+
+  // no session
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> web.handle_request(context)
+  assert response.status == 401
+
+  // startup session
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_startup_session(context, startup)
+    |> web.handle_request(context)
+  assert response.status == 403
+
+  // a different company's session
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_company_session(context, other_company)
+    |> web.handle_request(context)
+  assert response.status == 403
+
+  Nil
+}
+
+pub fn remove_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+  let assert Ok(_) = demand.update_budget(context.database, demand.id, 27_000.0)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn remove_demand_budget_without_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.budget == None
+
+  Nil
+}
+
+pub fn remove_demand_budget_invalid_id_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+
+  let response =
+    simulate.browser_request(http.Delete, "/api/company/demand/wibble/budget")
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 400
+
+  Nil
+}
+
+pub fn remove_missing_demand_budget_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let company = dummy.new_company(context.database)
+
+  let endpoint = "/api/company/demand/" <> uuid.v7_string() <> "/budget"
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 404
+
+  Nil
+}
+
+pub fn remove_demand_budget_requires_demand_owner_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let owner_company = dummy.new_company(context.database)
+  let other_company = dummy.new_company(context.database)
+
+  let startup = dummy.new_startup(context.database)
+  let demand = dummy.new_demand(context.database, from: owner_company.id)
+  let assert Ok(_) = demand.update_budget(context.database, demand.id, 27_000.0)
+
+  let endpoint =
+    "/api/company/demand/" <> uuid.to_string(demand.id) <> "/budget"
+
+  // no session
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> web.handle_request(context)
+  assert response.status == 401
+
+  // startup session
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_startup_session(context, startup)
+    |> web.handle_request(context)
+  assert response.status == 403
+
+  // a different company's session
+  let response =
+    simulate.browser_request(http.Delete, endpoint)
+    |> dummy.with_company_session(context, other_company)
+    |> web.handle_request(context)
+  assert response.status == 403
 
   Nil
 }
@@ -3399,7 +3736,7 @@ pub fn grant_startup_lgpd_consent_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Post, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3432,7 +3769,7 @@ pub fn revoke_startup_lgpd_consent_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3466,7 +3803,7 @@ pub fn grant_startup_lgpd_consent_with_company_session_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Post, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -3489,7 +3826,7 @@ pub fn grant_startup_lgpd_consent_with_other_startup_session_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Post, endpoint)
-    |> dummy.with_session(context, web.Startup(other.id), other.email)
+    |> dummy.with_startup_session(context, other)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -3512,7 +3849,7 @@ pub fn revoke_startup_lgpd_consent_with_company_session_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -3535,7 +3872,7 @@ pub fn revoke_startup_lgpd_consent_with_other_startup_session_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(other.id), other.email)
+    |> dummy.with_startup_session(context, other)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -3557,7 +3894,7 @@ pub fn grant_company_lgpd_consent_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Post, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3590,7 +3927,7 @@ pub fn revoke_company_lgpd_consent_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -3614,9 +3951,12 @@ pub fn grant_lgpd_consent_missing_startup_test() -> Nil {
 
   let missing_id = uuid.v7()
   let endpoint = "/api/startup/" <> uuid.to_string(missing_id) <> "/lgpd/1"
+  let startup = dummy.new_startup(context.database)
+  let missing =
+    startup.Startup(..startup, id: missing_id, email: dummy.new_email())
   let response =
     simulate.browser_request(http.Post, endpoint)
-    |> dummy.with_session(context, web.Startup(missing_id), dummy.new_email())
+    |> dummy.with_startup_session(context, missing)
     |> web.handle_request(context)
 
   assert response.status == 401
@@ -3629,9 +3969,12 @@ pub fn grant_lgpd_consent_missing_company_test() -> Nil {
 
   let missing_id = uuid.v7()
   let endpoint = "/api/company/" <> uuid.to_string(missing_id) <> "/lgpd/1"
+  let company = dummy.new_company(context.database)
+  let missing =
+    company.Company(..company, id: missing_id, email: dummy.new_email())
   let response =
     simulate.browser_request(http.Post, endpoint)
-    |> dummy.with_session(context, web.Company(missing_id), dummy.new_email())
+    |> dummy.with_company_session(context, missing)
     |> web.handle_request(context)
 
   assert response.status == 401
@@ -3674,7 +4017,7 @@ pub fn grant_lgpd_consent_invalid_version_test() -> Nil {
 
     let response =
       simulate.browser_request(http.Post, endpoint)
-      |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+      |> dummy.with_startup_session(context, startup)
       |> web.handle_request(context)
 
     assert response.status == 400
@@ -3685,7 +4028,7 @@ pub fn grant_lgpd_consent_invalid_version_test() -> Nil {
 
     let response =
       simulate.browser_request(http.Post, endpoint)
-      |> dummy.with_session(context, web.Company(company.id), company.email)
+      |> dummy.with_company_session(context, company)
       |> web.handle_request(context)
 
     assert response.status == 400
@@ -3720,7 +4063,7 @@ pub fn revoke_startup_lgpd_consent_invalid_version_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -3740,7 +4083,7 @@ pub fn request_connection_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -3778,7 +4121,7 @@ pub fn request_connection_conflict_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -3798,7 +4141,7 @@ pub fn request_connection_missing_startup_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -3816,7 +4159,7 @@ pub fn request_connection_invalid_startup_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -3834,7 +4177,7 @@ pub fn request_connection_invalid_json_test() -> Nil {
     simulate.browser_request(http.Post, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -3863,7 +4206,7 @@ pub fn request_connection_requires_matching_company_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -3871,7 +4214,7 @@ pub fn request_connection_requires_matching_company_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(other.id), other.email)
+    |> dummy.with_company_session(context, other)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -4102,7 +4445,7 @@ pub fn accept_connection_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4146,7 +4489,7 @@ pub fn decline_connection_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4195,7 +4538,7 @@ pub fn update_connection_non_pending_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -4223,7 +4566,7 @@ pub fn update_connection_missing_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -4254,7 +4597,7 @@ pub fn update_connection_pending_status_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -4278,7 +4621,7 @@ pub fn update_connection_invalid_status_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -4302,7 +4645,7 @@ pub fn update_connection_invalid_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 400
 
@@ -4312,7 +4655,7 @@ pub fn update_connection_invalid_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 400
 
@@ -4335,7 +4678,7 @@ pub fn update_connection_invalid_json_test() -> Nil {
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -4372,7 +4715,7 @@ pub fn update_connection_requires_matching_startup_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -4380,7 +4723,7 @@ pub fn update_connection_requires_matching_startup_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(other.id), other.email)
+    |> dummy.with_startup_session(context, other)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -4404,7 +4747,7 @@ pub fn delete_company_connection_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4438,7 +4781,7 @@ pub fn delete_startup_connection_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4470,7 +4813,7 @@ pub fn delete_missing_connection_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
   assert response.status == 404
 
@@ -4483,7 +4826,7 @@ pub fn delete_missing_connection_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -4503,7 +4846,7 @@ pub fn delete_connection_invalid_id_test() -> Nil {
       http.Delete,
       "/api/company/wibble/connection/" <> uuid.to_string(startup.id),
     )
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
   assert response.status == 400
 
@@ -4513,7 +4856,7 @@ pub fn delete_connection_invalid_id_test() -> Nil {
       http.Delete,
       "/api/company/" <> uuid.to_string(company.id) <> "/connection/wibble",
     )
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
   assert response.status == 400
 
@@ -4523,7 +4866,7 @@ pub fn delete_connection_invalid_id_test() -> Nil {
       http.Delete,
       "/api/startup/wibble/connection/" <> uuid.to_string(company.id),
     )
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 400
 
@@ -4533,7 +4876,7 @@ pub fn delete_connection_invalid_id_test() -> Nil {
       http.Delete,
       "/api/startup/" <> uuid.to_string(startup.id) <> "/connection/wibble",
     )
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 400
 
@@ -4572,28 +4915,28 @@ pub fn delete_connection_requires_matching_session_test() -> Nil {
   // startup session on the company route
   let response =
     simulate.browser_request(http.Delete, company_endpoint)
-    |> dummy.with_session(context, web.Startup(startup_a.id), startup_a.email)
+    |> dummy.with_startup_session(context, startup_a)
     |> web.handle_request(context)
   assert response.status == 403
 
   // a different company session
   let response =
     simulate.browser_request(http.Delete, company_endpoint)
-    |> dummy.with_session(context, web.Company(company_b.id), company_b.email)
+    |> dummy.with_company_session(context, company_b)
     |> web.handle_request(context)
   assert response.status == 403
 
   // company session on the startup route
   let response =
     simulate.browser_request(http.Delete, startup_endpoint)
-    |> dummy.with_session(context, web.Company(company_a.id), company_a.email)
+    |> dummy.with_company_session(context, company_a)
     |> web.handle_request(context)
   assert response.status == 403
 
   // a different startup session
   let response =
     simulate.browser_request(http.Delete, startup_endpoint)
-    |> dummy.with_session(context, web.Startup(startup_b.id), startup_b.email)
+    |> dummy.with_startup_session(context, startup_b)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -4608,7 +4951,7 @@ pub fn get_startup_canvas_empty_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4644,7 +4987,7 @@ pub fn get_startup_canvas_test() -> Nil {
   let endpoint = "/api/startup/" <> uuid.to_string(startup.id) <> "/canvas"
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4692,7 +5035,7 @@ pub fn get_missing_startup_canvas_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -4735,7 +5078,7 @@ pub fn upsert_startup_canvas_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4787,7 +5130,7 @@ pub fn upsert_startup_canvas_replaces_all_blocks_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, endpoint)
     |> simulate.json_body(first_body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4822,7 +5165,7 @@ pub fn upsert_startup_canvas_replaces_all_blocks_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, endpoint)
     |> simulate.json_body(second_body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -4887,7 +5230,7 @@ pub fn upsert_startup_canvas_with_company_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -4918,7 +5261,7 @@ pub fn upsert_startup_canvas_with_other_startup_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(other.id), other.email)
+    |> dummy.with_startup_session(context, other)
     |> web.handle_request(context)
 
   assert response.status == 403
@@ -4936,7 +5279,7 @@ pub fn upsert_startup_canvas_invalid_json_test() -> Nil {
     simulate.browser_request(http.Put, endpoint)
     |> simulate.string_body("{not valid json")
     |> request.set_header("content-type", "application/json")
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -4966,7 +5309,7 @@ pub fn upsert_startup_canvas_missing_block_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -4995,7 +5338,7 @@ pub fn upsert_startup_canvas_invalid_id_test() -> Nil {
   let response =
     simulate.browser_request(http.Put, "/api/startup/wibble/canvas")
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -5020,7 +5363,7 @@ pub fn apply_to_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 201
@@ -5055,7 +5398,7 @@ pub fn apply_to_closed_demand_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -5083,7 +5426,7 @@ pub fn apply_to_demand_duplicate_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 409
@@ -5106,7 +5449,7 @@ pub fn apply_to_demand_invalid_body_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -5141,7 +5484,7 @@ pub fn apply_to_demand_requires_matching_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -5149,7 +5492,7 @@ pub fn apply_to_demand_requires_matching_session_test() -> Nil {
   let response =
     simulate.browser_request(http.Post, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup_b.id), startup_b.email)
+    |> dummy.with_startup_session(context, startup_b)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -5174,7 +5517,7 @@ pub fn withdraw_application_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -5205,7 +5548,7 @@ pub fn withdraw_missing_application_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -5239,14 +5582,14 @@ pub fn withdraw_application_requires_matching_session_test() -> Nil {
   // company session
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
   assert response.status == 403
 
   // a different startup session
   let response =
     simulate.browser_request(http.Delete, endpoint)
-    |> dummy.with_session(context, web.Startup(startup_b.id), startup_b.email)
+    |> dummy.with_startup_session(context, startup_b)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -5277,7 +5620,7 @@ pub fn accept_application_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -5318,7 +5661,7 @@ pub fn decline_application_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -5356,7 +5699,7 @@ pub fn update_application_invalid_status_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 400
@@ -5397,7 +5740,7 @@ pub fn update_application_requires_demand_owner_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -5405,7 +5748,7 @@ pub fn update_application_requires_demand_owner_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(other.id), other.email)
+    |> dummy.with_company_session(context, other)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -5433,7 +5776,7 @@ pub fn update_missing_application_test() -> Nil {
   let response =
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 404
@@ -5463,7 +5806,7 @@ pub fn get_demand_applications_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -5497,7 +5840,7 @@ pub fn get_demand_applications_empty_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Company(company.id), company.email)
+    |> dummy.with_company_session(context, company)
     |> web.handle_request(context)
 
   assert response.status == 200
@@ -5531,14 +5874,14 @@ pub fn get_demand_applications_requires_demand_owner_test() -> Nil {
   // startup session
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Startup(startup.id), startup.email)
+    |> dummy.with_startup_session(context, startup)
     |> web.handle_request(context)
   assert response.status == 403
 
   // a different company's session
   let response =
     simulate.browser_request(http.Get, endpoint)
-    |> dummy.with_session(context, web.Company(other.id), other.email)
+    |> dummy.with_company_session(context, other)
     |> web.handle_request(context)
   assert response.status == 403
 
@@ -5548,14 +5891,14 @@ pub fn get_demand_applications_requires_demand_owner_test() -> Nil {
 
   let response =
     simulate.browser_request(http.Get, missing_endpoint)
-    |> dummy.with_session(context, web.Company(owner.id), owner.email)
+    |> dummy.with_company_session(context, owner)
     |> web.handle_request(context)
   assert response.status == 404
 
   // invalid UUID
   let response =
     simulate.browser_request(http.Get, "/api/company/demand/wibble/application")
-    |> dummy.with_session(context, web.Company(owner.id), owner.email)
+    |> dummy.with_company_session(context, owner)
     |> web.handle_request(context)
   assert response.status == 400
 
