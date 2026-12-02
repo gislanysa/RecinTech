@@ -344,7 +344,7 @@ SELECT
 FROM
     demand
 WHERE
-    demand.demand_status = 'open'
+    demand.demand_status = 'open_demand'
 ORDER BY
     demand.id DESC
 LIMIT
@@ -1476,26 +1476,26 @@ fn demand_application_status_decoder() -> decode.Decoder(
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type DemandStatus {
-  Canceled
-  Closed
-  Open
+  CanceledDemand
+  ClosedDemand
+  OpenDemand
 }
 
 fn demand_status_decoder() -> decode.Decoder(DemandStatus) {
   use demand_status <- decode.then(decode.string)
   case demand_status {
-    "canceled" -> decode.success(Canceled)
-    "closed" -> decode.success(Closed)
-    "open" -> decode.success(Open)
-    _ -> decode.failure(Canceled, "DemandStatus")
+    "canceled_demand" -> decode.success(CanceledDemand)
+    "closed_demand" -> decode.success(ClosedDemand)
+    "open_demand" -> decode.success(OpenDemand)
+    _ -> decode.failure(CanceledDemand, "DemandStatus")
   }
 }
 
 fn demand_status_encoder(demand_status) -> pog.Value {
   case demand_status {
-    Canceled -> "canceled"
-    Closed -> "closed"
-    Open -> "open"
+    CanceledDemand -> "canceled_demand"
+    ClosedDemand -> "closed_demand"
+    OpenDemand -> "open_demand"
   }
   |> pog.text
 }

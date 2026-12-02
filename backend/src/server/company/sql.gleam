@@ -711,18 +711,18 @@ fn connection_status_enum_decoder() -> decode.Decoder(ConnectionStatusEnum) {
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type DemandStatus {
-  Canceled
-  Closed
-  Open
+  CanceledDemand
+  ClosedDemand
+  OpenDemand
 }
 
 fn demand_status_decoder() -> decode.Decoder(DemandStatus) {
   use demand_status <- decode.then(decode.string)
   case demand_status {
-    "canceled" -> decode.success(Canceled)
-    "closed" -> decode.success(Closed)
-    "open" -> decode.success(Open)
-    _ -> decode.failure(Canceled, "DemandStatus")
+    "canceled_demand" -> decode.success(CanceledDemand)
+    "closed_demand" -> decode.success(ClosedDemand)
+    "open_demand" -> decode.success(OpenDemand)
+    _ -> decode.failure(CanceledDemand, "DemandStatus")
   }
 }
 

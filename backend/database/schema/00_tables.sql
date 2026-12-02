@@ -207,14 +207,18 @@ CREATE INDEX idx_startup_technology_startup_id ON startup_technology (startup_id
 
 CREATE INDEX idx_startup_technology_technology_id ON startup_technology (technology_id);
 
-CREATE TYPE demand_status AS enum ('open', 'closed', 'canceled');
+CREATE TYPE demand_status AS enum (
+    'open_demand',
+    'closed_demand',
+    'canceled_demand'
+);
 
 CREATE TABLE demand (
     id uuid DEFAULT uuidv7(),
     company_id uuid NOT NULL REFERENCES company (id) ON DELETE CASCADE,
     title text NOT NULL,
     description text NOT NULL,
-    demand_status demand_status NOT NULL DEFAULT 'open',
+    demand_status demand_status NOT NULL DEFAULT 'open_demand',
     budget numeric(12, 2) DEFAULT NULL CHECK (
         budget IS NULL
         OR budget > 0

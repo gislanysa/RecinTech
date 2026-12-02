@@ -289,9 +289,9 @@ pub fn get(
 /// Convert the sql-generated DemandStatus enum to a valid [Status](#Status) type.
 fn status_from_enum(enum: sql.DemandStatus) -> Status {
   case enum {
-    sql.Open -> Open
-    sql.Closed -> Closed
-    sql.Canceled -> Canceled
+    sql.OpenDemand -> Open
+    sql.ClosedDemand -> Closed
+    sql.CanceledDemand -> Canceled
   }
 }
 
@@ -403,9 +403,9 @@ pub fn get_expertises(
 /// Convert a [Status](#Status) to its sql-generated counterpart.
 fn status_to_enum(status: Status) -> sql.DemandStatus {
   case status {
-    Open -> sql.Open
-    Closed -> sql.Closed
-    Canceled -> sql.Canceled
+    Open -> sql.OpenDemand
+    Closed -> sql.ClosedDemand
+    Canceled -> sql.CanceledDemand
   }
 }
 
