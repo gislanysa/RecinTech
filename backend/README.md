@@ -271,6 +271,16 @@ erDiagram
     uuid demand_id PK, FK
     uuid technology_id PK, FK
   }
+
+  ADMIN_USER {
+    uuid id PK
+    text name
+    text email UK
+    text password_hash
+    text assigned_role
+    boolean is_active
+    timestamp created_at
+  }
 ```
 
 ## Requirements
@@ -302,11 +312,13 @@ just test
 The server reads its configuration from two environment variables,
 and will crash if they are not set:
 
-| Variable | Description | Default in the `justfile` |
+| Variable | Description | Default |
 | --- | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string | `postgres://aluno:123@localhost:5432/senac` |
 | `SECRET_KEY` | Key used by Wisp to sign session cookies | `senac` |
 | `IN_PARALLEL` | Conditionally run unit tests in parallel | `false` |
+| `ADMIN_EMAIL` | Default admin email | `admin@recintech.com` |
+| `ADMIN_PASSWORD` | Default admin password | `root` |
 
 To build the frontend, compile its assets and copy them into `priv/static`:
 

@@ -8,6 +8,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/uri
+import server/admin
 import server/cnpj
 import server/company
 import server/connection
@@ -204,6 +205,63 @@ pub fn handle_login_missing_startup_test() -> Nil {
   let body =
     json.object([
       #("session", json.string("startup")),
+      #("email", json.string("user@email.com")),
+      #("password", json.string(dummy.password)),
+    ])
+
+  let response =
+    simulate.browser_request(http.Post, "/api/auth/login")
+    |> simulate.json_body(body)
+    |> web.handle_request(context)
+
+  // We return 401 instead of 404, because we dont want an attacker to know that
+  // an email is registered in the database.
+  assert response.status == 401
+
+  Nil
+}
+
+pub fn handle_login_admin_test() -> Nil {
+  use context <- server_test.with_context()
+  let admin = dummy.new_admin(context.database)
+
+  let body =
+    json.object([
+      #("session", json.string("admin")),
+      #("email", json.string(email.to_string(admin.email))),
+      #("password", json.string(dummy.password)),
+    ])
+
+  let response =
+    simulate.browser_request(http.Post, "/api/auth/login")
+    |> simulate.json_body(body)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let assert Ok(cookie) =
+    response.get_cookies(response)
+    |> list.key_find(web.session_cookie)
+
+  assert cookie != ""
+
+  // response must contain startup data
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, admin.decoder())
+
+  // return correct admin id
+  assert returned.id == admin.id
+
+  Nil
+}
+
+pub fn handle_login_missing_admin_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let body =
+    json.object([
+      #("session", json.string("admin")),
       #("email", json.string("user@email.com")),
       #("password", json.string(dummy.password)),
     ])
@@ -451,6 +509,63 @@ pub fn require_session_test() -> Nil {
   let handle_request = fn(request) {
     let request = dummy.with_startup_session(request, context, startup)
     use _ <- web.require_session(request)
+    wisp.ok()
+  }
+
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
+  assert response.status == 200
+
+  Nil
+}
+
+pub fn require_startup_session_test() -> Nil {
+  use context <- server_test.with_context()
+  let startup = dummy.new_startup(context.database)
+
+  let handle_request = fn(request) {
+    let request = dummy.with_startup_session(request, context, startup)
+    use _ <- web.require_startup_session(request)
+    wisp.ok()
+  }
+
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
+  assert response.status == 200
+
+  Nil
+}
+
+pub fn require_company_session_test() -> Nil {
+  use context <- server_test.with_context()
+  let company = dummy.new_company(context.database)
+
+  let handle_request = fn(request) {
+    let request = dummy.with_company_session(request, context, company)
+    use _ <- web.require_company_session(request)
+    wisp.ok()
+  }
+
+  let response =
+    simulate.browser_request(http.Get, "/")
+    |> handle_request
+
+  assert response.status == 200
+
+  Nil
+}
+
+pub fn require_admin_session_test() -> Nil {
+  use context <- server_test.with_context()
+  let admin = dummy.new_admin(context.database)
+
+  let handle_request = fn(request) {
+    let request = dummy.with_admin_session(request, context, admin)
+    use _ <- web.require_admin_session(request)
     wisp.ok()
   }
 
@@ -3055,7 +3170,7 @@ pub fn delete_missing_demand_test() -> Nil {
   Nil
 }
 
-pub fn update_demand_test() -> Nil {
+pub fn update_demand_as_owner_test() -> Nil {
   use context <- server_test.with_context()
 
   let company = dummy.new_company(context.database)
@@ -3072,6 +3187,43 @@ pub fn update_demand_test() -> Nil {
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
     |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.title == "updated title"
+  assert returned.description == "updated description"
+
+  let assert Ok(persisted) = demand.get(context.database, demand.id)
+  assert persisted.title == "updated title"
+  assert persisted.description == "updated description"
+
+  Nil
+}
+
+pub fn update_demand_as_admin_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let admin = dummy.new_admin(context.database)
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let body =
+    json.object([
+      #("title", json.string("updated title")),
+      #("description", json.string("updated description")),
+    ])
+
+  let endpoint = "/api/company/demand/" <> uuid.to_string(demand.id)
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_admin_session(context, admin)
     |> web.handle_request(context)
 
   assert response.status == 200

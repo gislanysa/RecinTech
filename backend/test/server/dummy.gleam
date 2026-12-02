@@ -7,6 +7,7 @@ import gleam/list
 import gleam/option
 import gleam/uri
 import pog
+import server/admin
 import server/cnpj
 import server/company
 import server/demand
@@ -63,6 +64,22 @@ pub fn new_startup(database: pog.Connection) -> startup.Startup {
   }
 }
 
+pub fn new_admin(database: pog.Connection) -> admin.Admin {
+  let result =
+    admin.register(
+      database,
+      name: "dummy_admin",
+      email: new_email(),
+      password:,
+      assigned_role: "dummy",
+    )
+
+  case result {
+    Error(_) -> panic as "failed to generate dummy admin"
+    Ok(data) -> data
+  }
+}
+
 pub fn with_startup_session(
   request: Request,
   context: web.Context,
@@ -79,6 +96,14 @@ pub fn with_company_session(
   with_session(request, context, web.Company(company.id), company.email)
 }
 
+pub fn with_admin_session(
+  request: Request,
+  context: web.Context,
+  admin: admin.Admin,
+) -> Request {
+  with_session(request, context, web.Admin(admin.id), admin.email)
+}
+
 fn with_session(
   request: Request,
   context: web.Context,
@@ -88,6 +113,7 @@ fn with_session(
   let session_string = case session {
     web.Startup(_) -> "startup"
     web.Company(_) -> "company"
+    web.Admin(_) -> "admin"
   }
 
   let login_body =

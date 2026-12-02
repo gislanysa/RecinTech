@@ -1,8 +1,9 @@
 -- select startup id and credentials
 SELECT
-    s.id,
-    s.password_hash
+    startup.id,
+    startup.password_hash,
+    startup.is_active
 FROM
-    public.startup AS s
+    public.startup
 WHERE
-    s.email = $1::text;
+    startup.email = $1::text;

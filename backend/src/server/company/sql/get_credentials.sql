@@ -1,8 +1,9 @@
 -- select company id and credentials
 SELECT
-    i.id,
-    i.password_hash
+    company.id,
+    company.password_hash,
+    company.is_active
 FROM
-    public.company AS i
+    public.company
 WHERE
-    i.email = $1::text;
+    company.email = $1::text;
