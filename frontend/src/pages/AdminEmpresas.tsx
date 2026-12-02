@@ -1,6 +1,7 @@
 import { BuildingIcon, LinkIcon, SearchIcon } from '@/components/icons.tsx'
 import {
-  alternarStatusEmpresaAdmin,
+  alternarStatusEmpresaAPI,
+  carregarEmpresasAdminAPI,
   obterEmpresasAdmin,
   type EmpresaAdmin,
 } from '@/lib/admin.ts'
@@ -20,17 +21,27 @@ export default function AdminEmpresas() {
   const [notificacao, setNotificacao] = useState('')
 
   useEffect(() => {
+    let ativo = true
+    carregarEmpresasAdminAPI().then((lista) => {
+      if (ativo) setEmpresas(lista)
+    })
     function atualizar() {
       setEmpresas(obterEmpresasAdmin())
     }
     window.addEventListener('storage', atualizar)
-    return () => window.removeEventListener('storage', atualizar)
+    return () => {
+      ativo = false
+      window.removeEventListener('storage', atualizar)
+    }
   }, [])
 
-  function handleToggleStatus(empresaId: string) {
+  async function handleToggleStatus(empresaId: string) {
+    const atual = empresas.find((e) => e.id === empresaId)
     try {
-      alternarStatusEmpresaAdmin(empresaId)
-      setEmpresas(obterEmpresasAdmin())
+      const novoValor = await alternarStatusEmpresaAPI(empresaId, atual?.is_active ?? true)
+      setEmpresas((prev) =>
+        prev.map((e) => (e.id === empresaId ? { ...e, is_active: novoValor } : e)),
+      )
       setNotificacao('Status da empresa alterado com sucesso!')
       setTimeout(() => setNotificacao(''), 3000)
     } catch {

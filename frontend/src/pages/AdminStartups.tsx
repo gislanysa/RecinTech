@@ -1,7 +1,9 @@
 import { SearchIcon, SparklesIcon } from '@/components/icons.tsx'
 import {
+  alternarDestaqueStartupAPI,
+  alternarStatusStartupAPI,
+  carregarStartupsAdminAPI,
   obterStartupsAdmin,
-  salvarStatusStartupAdmin,
   type StartupAdmin,
 } from '@/lib/admin.ts'
 import { useEffect, useMemo, useState } from 'react'
@@ -15,25 +17,34 @@ export default function AdminStartups() {
   const [notificacao, setNotificacao] = useState('')
 
   useEffect(() => {
+    let ativo = true
+    carregarStartupsAdminAPI().then((lista) => {
+      if (ativo) setStartups(lista)
+    })
     function atualizar() {
       setStartups(obterStartupsAdmin())
     }
     window.addEventListener('storage', atualizar)
-    return () => window.removeEventListener('storage', atualizar)
+    return () => {
+      ativo = false
+      window.removeEventListener('storage', atualizar)
+    }
   }, [])
 
-  function handleToggleDestaque(startupId: string, destaqueAtual: boolean) {
-    const novoValor = !destaqueAtual
-    salvarStatusStartupAdmin(startupId, { emDestaque: novoValor })
-    setStartups(obterStartupsAdmin())
+  async function handleToggleDestaque(startupId: string, destaqueAtual: boolean) {
+    const novoValor = await alternarDestaqueStartupAPI(startupId, destaqueAtual)
+    setStartups((prev) =>
+      prev.map((s) => (s.id === startupId ? { ...s, emDestaque: novoValor } : s)),
+    )
     setNotificacao(`Destaque ${novoValor ? 'ativado' : 'removido'} com sucesso!`)
     setTimeout(() => setNotificacao(''), 3000)
   }
 
-  function handleToggleAtivo(startupId: string, ativoAtual: boolean) {
-    const novoValor = !ativoAtual
-    salvarStatusStartupAdmin(startupId, { is_active: novoValor })
-    setStartups(obterStartupsAdmin())
+  async function handleToggleAtivo(startupId: string, ativoAtual: boolean) {
+    const novoValor = await alternarStatusStartupAPI(startupId, ativoAtual)
+    setStartups((prev) =>
+      prev.map((s) => (s.id === startupId ? { ...s, is_active: novoValor } : s)),
+    )
     setNotificacao(`Status da startup alterado para ${novoValor ? 'Ativo' : 'Inativo'}.`)
     setTimeout(() => setNotificacao(''), 3000)
   }

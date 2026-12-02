@@ -11,11 +11,14 @@ import {
   desistirCandidaturaDemanda,
   FAIXAS_ORCAMENTO,
   filtrarPorFaixaOrcamento,
+  listarCandidaturasStartupAPI,
   type FaixaOrcamento,
 } from '@/lib/demandas.ts'
+import axios from 'axios'
 import { formatarMoeda } from '@/lib/formatadores.ts'
 import {
   ignorarOportunidade,
+  listarConexoes,
   listarOportunidades,
   manifestarInteresse,
   type Oportunidade,
@@ -30,6 +33,33 @@ type Carga =
   | { status: 'erro' }
   | { status: 'ok'; origem: OrigemDosDados }
 
+function chaveCandidaturasLocais(startupId?: string): string {
+  return `recintech:candidaturas_startup:${startupId ?? 'anon'}`
+}
+
+function obterCandidaturasLocais(startupId?: string): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(chaveCandidaturasLocais(startupId))
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function registrarCandidaturaLocal(startupId: string | undefined, demandId: string, ativa: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    const atual = new Set(obterCandidaturasLocais(startupId))
+    if (ativa) atual.add(demandId)
+    else atual.delete(demandId)
+    localStorage.setItem(chaveCandidaturasLocais(startupId), JSON.stringify(Array.from(atual)))
+  } catch {
+    // Silencioso
+  }
+}
+
 /**
  * Painel de oportunidades recomendadas com base nas demandas reais cadastradas pelas empresas.
  *
@@ -40,12 +70,14 @@ export default function PainelOportunidades({
   limite,
   startupId,
   tags,
+  onAtualizarConexoes,
 }: Readonly<{
   comCabecalho?: boolean
   /** Quantos cards mostrar. Sem limite, mostra todos. */
   limite?: number
   startupId?: string
   tags?: Tags | null
+  onAtualizarConexoes?: () => void
 }>) {
   const contexto = useOutletContext<ContextoSessao | undefined>()
   const startupAtualId = startupId ?? (contexto?.conta as Startup | undefined)?.id
@@ -64,10 +96,41 @@ export default function PainelOportunidades({
 
   const carregar = useCallback(() => {
     setCarga({ status: 'carregando' })
-    listarOportunidades(startupAtualId, tags)
-      .then(({ oportunidades, origem }) => {
+    Promise.all([
+      listarOportunidades(startupAtualId, tags),
+      startupAtualId ? listarCandidaturasStartupAPI(startupAtualId) : Promise.resolve([]),
+      startupAtualId ? listarConexoes(startupAtualId) : Promise.resolve({ conexoes: [], origem: 'api' as const }),
+    ])
+      .then(([{ oportunidades, origem }, candidaturasApi, { conexoes }]) => {
+        const idsCandidatados = new Set<string>([
+          ...obterCandidaturasLocais(startupAtualId),
+          ...candidaturasApi.map((c) => c.demand),
+        ])
+        const statusPorEmpresa = new Map<string, 'pendente' | 'aceito' | 'recusado'>()
+        for (const c of conexoes) {
+          if (c.company_id) statusPorEmpresa.set(c.company_id, c.status)
+        }
+        const statusPorDemanda = new Map<string, 'pending' | 'accepted' | 'declined'>()
+        for (const c of candidaturasApi) {
+          statusPorDemanda.set(c.demand, c.status)
+        }
+
+        const estadosIniciais: Record<string, EstadoDoCard> = {}
+        for (const o of oportunidades) {
+          const stDemanda = statusPorDemanda.get(o.id)
+          if (stDemanda === 'declined') {
+            estadosIniciais[o.id] = 'recusado'
+          } else if (stDemanda === 'accepted') {
+            estadosIniciais[o.id] = 'aceito'
+          } else if (idsCandidatados.has(o.id)) {
+            const stConexao = o.company_id ? statusPorEmpresa.get(o.company_id) : undefined
+            if (stConexao === 'recusado') estadosIniciais[o.id] = 'recusado'
+            else if (stConexao === 'aceito') estadosIniciais[o.id] = 'aceito'
+            else estadosIniciais[o.id] = 'interessado'
+          }
+        }
         setOportunidades(oportunidades)
-        setEstados({})
+        setEstados(estadosIniciais)
         setCarga({ status: 'ok', origem })
       })
       .catch(() => setCarga({ status: 'erro' }))
@@ -75,11 +138,42 @@ export default function PainelOportunidades({
 
   useEffect(() => {
     let cancelado = false
-    listarOportunidades(startupAtualId, tags)
-      .then(({ oportunidades, origem }) => {
+    Promise.all([
+      listarOportunidades(startupAtualId, tags),
+      startupAtualId ? listarCandidaturasStartupAPI(startupAtualId) : Promise.resolve([]),
+      startupAtualId ? listarConexoes(startupAtualId) : Promise.resolve({ conexoes: [], origem: 'api' as const }),
+    ])
+      .then(([{ oportunidades, origem }, candidaturasApi, { conexoes }]) => {
         if (cancelado) return
+        const idsCandidatados = new Set<string>([
+          ...obterCandidaturasLocais(startupAtualId),
+          ...candidaturasApi.map((c) => c.demand),
+        ])
+        const statusPorEmpresa = new Map<string, 'pendente' | 'aceito' | 'recusado'>()
+        for (const c of conexoes) {
+          if (c.company_id) statusPorEmpresa.set(c.company_id, c.status)
+        }
+        const statusPorDemanda = new Map<string, 'pending' | 'accepted' | 'declined'>()
+        for (const c of candidaturasApi) {
+          statusPorDemanda.set(c.demand, c.status)
+        }
+
+        const estadosIniciais: Record<string, EstadoDoCard> = {}
+        for (const o of oportunidades) {
+          const stDemanda = statusPorDemanda.get(o.id)
+          if (stDemanda === 'declined') {
+            estadosIniciais[o.id] = 'recusado'
+          } else if (stDemanda === 'accepted') {
+            estadosIniciais[o.id] = 'aceito'
+          } else if (idsCandidatados.has(o.id)) {
+            const stConexao = o.company_id ? statusPorEmpresa.get(o.company_id) : undefined
+            if (stConexao === 'recusado') estadosIniciais[o.id] = 'recusado'
+            else if (stConexao === 'aceito') estadosIniciais[o.id] = 'aceito'
+            else estadosIniciais[o.id] = 'interessado'
+          }
+        }
         setOportunidades(oportunidades)
-        setEstados({})
+        setEstados(estadosIniciais)
         setCarga({ status: 'ok', origem })
       })
       .catch(() => {
@@ -129,6 +223,8 @@ export default function PainelOportunidades({
         await manifestarInteresse(o.id)
       }
       definirEstado(o.id, 'interessado')
+      registrarCandidaturaLocal(startupAtualId, o.id, true)
+      onAtualizarConexoes?.()
       let msgValor = ''
       if (tipoProposta === 'contraproposta' && valorFinal) {
         msgValor = `com contraproposta de ${formatarMoeda(valorFinal)}`
@@ -140,12 +236,22 @@ export default function PainelOportunidades({
         texto: `Candidatura à demanda de ${o.empresa} enviada com sucesso ${msgValor}! Acompanhe em Conexões.`,
       })
       setOportunidadeModal(null)
-    } catch {
-      definirEstado(o.id, null)
-      setAviso({
-        tipo: 'erro',
-        texto: `Não foi possível registrar a candidatura na demanda de ${o.empresa}. Tente novamente.`,
-      })
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 409) {
+        definirEstado(o.id, 'interessado')
+        registrarCandidaturaLocal(startupAtualId, o.id, true)
+        setOportunidadeModal(null)
+        setAviso({
+          tipo: 'sucesso',
+          texto: `Você já havia se candidatado à demanda de ${o.empresa}.`,
+        })
+      } else {
+        definirEstado(o.id, null)
+        setAviso({
+          tipo: 'erro',
+          texto: `Não foi possível registrar a candidatura na demanda de ${o.empresa}. Tente novamente.`,
+        })
+      }
     } finally {
       setEnviandoCandidatura(false)
     }
@@ -160,6 +266,8 @@ export default function PainelOportunidades({
         await desistirCandidaturaDemanda(startupAtualId, o.id)
       }
       definirEstado(o.id, 'ocioso')
+      registrarCandidaturaLocal(startupAtualId, o.id, false)
+      onAtualizarConexoes?.()
       setAviso({ tipo: 'sucesso', texto: `Candidatura à demanda de ${o.empresa} cancelada com sucesso.` })
     } catch {
       definirEstado(o.id, 'interessado')
@@ -352,11 +460,11 @@ export default function PainelOportunidades({
               <p className="font-medium text-ink-900">{oportunidadeModal.demanda}</p>
 
               {oportunidadeModal.orcamento && oportunidadeModal.orcamento > 0 ? (
-                <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-                  <span className="text-xs font-medium text-emerald-800">
+                <div className="mt-4 rounded-xl bg-surface-2 p-4">
+                  <span className="text-xs font-medium text-ink-500">
                     A empresa definiu um orçamento para esta demanda:
                   </span>
-                  <p className="mt-0.5 text-xl font-bold text-emerald-900">
+                  <p className="mt-0.5 text-xl font-bold text-ink-900">
                     {formatarMoeda(oportunidadeModal.orcamento)}
                   </p>
                 </div>

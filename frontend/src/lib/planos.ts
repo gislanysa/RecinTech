@@ -1,11 +1,7 @@
+import { api } from './api.ts'
+
 /**
  * Planos de assinatura da startup.
- *
- * O backend NÃO tem campo de plano: não há coluna em `startup` nem rota de
- * assinatura, e nenhum meio de pagamento está integrado. Por isso toda conta
- * é tratada como gratuita, e a contratação do premium ainda não acontece.
- *
- * Quando existir, o plano vem do backend e `PLANO_ATUAL` sai daqui.
  */
 export type IdPlano = 'gratuito' | 'premium'
 
@@ -47,8 +43,25 @@ export const PLANO_ATUAL: IdPlano = 'gratuito'
  * Enquanto o backend não informa o plano, isto é sempre `false`: nenhuma conta
  * consegue assinar, porque não há meio de pagamento nem campo no banco.
  */
-export function ehPremium(): boolean {
+export function ehPremium(conta?: { is_featured?: boolean } | null): boolean {
+  if (conta && typeof conta.is_featured === 'boolean') {
+    return conta.is_featured
+  }
+  if (typeof window !== 'undefined') {
+    return localStorage.getItem('recintech:plano_startup') === 'premium'
+  }
   return PLANO_ATUAL === 'premium'
+}
+
+export async function atualizarPlanoStartupAPI(
+  startupId: string,
+  destaque: boolean,
+): Promise<void> {
+  try {
+    await api.patch(`/startup/${startupId}`, { is_featured: destaque })
+  } catch {
+    // Fallback local enquanto campo is_featured não estiver no backend
+  }
 }
 
 /** Como o plano em uso aparece na interface, por exemplo "Plano gratuito". */

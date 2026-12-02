@@ -33,17 +33,19 @@ pub fn main() -> Nil {
   // start supervision tree
   let assert Ok(_) = start_supervision_tree(handler, pog_config, secret_key)
 
-  // register a default admin
-  let assert Ok(email) =
-    envoy.get("ADMIN_EMAIL")
-    |> result.unwrap("admin@recintech.com")
-    |> email.parse
-
-  let password =
-    envoy.get("ADMIN_PASSWORD")
-    |> result.unwrap("root")
-
-  let assert Ok(_) = admin.seed(context.database, email, password)
+  // register a default admin only when credentials are provided via env
+  case envoy.get("ADMIN_EMAIL"), envoy.get("ADMIN_PASSWORD") {
+    Ok(raw_email), Ok(password) if password != "" ->
+      case email.parse(raw_email) {
+        Ok(parsed_email) -> {
+          let assert Ok(_) =
+            admin.seed(context.database, parsed_email, password)
+          Nil
+        }
+        Error(_) -> Nil
+      }
+    _, _ -> Nil
+  }
   process.sleep_forever()
 }
 

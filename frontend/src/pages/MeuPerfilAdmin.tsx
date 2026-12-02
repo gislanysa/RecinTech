@@ -3,11 +3,11 @@ import { Campo } from '@/components/forms/Campo.tsx'
 import { CheckIcon, CloseIcon } from '@/components/icons.tsx'
 import { useAuth } from '@/contexts/useAuth.ts'
 import {
-  atualizarAdmin,
+  atualizarAdminAPI,
   type Admin,
 } from '@/lib/admin.ts'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 
 function formatarData(iso?: string): string {
@@ -31,6 +31,15 @@ export default function MeuPerfilAdmin() {
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
 
+  useEffect(() => {
+    if (!modalAberto) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalAberto(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modalAberto])
+
   function abrirEdicao() {
     setNome(dadosAdmin.name)
     setCargo(dadosAdmin.cargo || '')
@@ -38,7 +47,7 @@ export default function MeuPerfilAdmin() {
     setModalAberto(true)
   }
 
-  function handleSalvar(e: React.FormEvent) {
+  async function handleSalvar(e: React.FormEvent) {
     e.preventDefault()
     if (!nome.trim()) {
       setErro('O nome do administrador é obrigatório.')
@@ -46,7 +55,7 @@ export default function MeuPerfilAdmin() {
     }
 
     try {
-      const atualizado = atualizarAdmin(dadosAdmin.id, {
+      const atualizado = await atualizarAdminAPI(dadosAdmin.id, {
         name: nome.trim(),
         cargo: cargo.trim(),
       })

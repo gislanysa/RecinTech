@@ -1,25 +1,41 @@
 import { CheckIcon } from '@/components/icons.tsx'
-import { PLANOS, formatarPreco, type Plano } from '@/lib/planos.ts'
+import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
+import type { Startup } from '@/lib/api.ts'
+import {
+  PLANOS,
+  atualizarPlanoStartupAPI,
+  formatarPreco,
+  type Plano,
+} from '@/lib/planos.ts'
 import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 
 const CHAVE_PLANO_STARTUP = 'recintech:plano_startup'
 const CHAVE_CONTRATACOES_STARTUPS = 'recintech:planos_destaque_contratados'
 
 export default function PaginaPlanoStartup() {
+  const contexto = useOutletContext<ContextoSessao | undefined>()
+  const startup = contexto?.conta as (Startup & { is_featured?: boolean }) | undefined
+
   const [planoAtivo, setPlanoAtivo] = useState<string>(() => {
+    if (startup?.is_featured) return 'premium'
     if (typeof window === 'undefined') return 'gratuito'
     return localStorage.getItem(CHAVE_PLANO_STARTUP) || 'gratuito'
   })
   const [feedback, setFeedback] = useState<string>('')
 
-  function handleContratar(id: string) {
+  async function handleContratar(id: string) {
+    if (startup?.id) {
+      await atualizarPlanoStartupAPI(startup.id, id === 'premium')
+    }
     if (typeof window !== 'undefined') {
       localStorage.setItem(CHAVE_PLANO_STARTUP, id)
       try {
         const raw = localStorage.getItem(CHAVE_CONTRATACOES_STARTUPS)
         const list = raw ? JSON.parse(raw) : []
-        if (!list.includes('startup-sessao-atual')) {
-          list.push('startup-sessao-atual')
+        const chave = startup?.id ?? 'startup-sessao-atual'
+        if (!list.includes(chave)) {
+          list.push(chave)
           localStorage.setItem(CHAVE_CONTRATACOES_STARTUPS, JSON.stringify(list))
         }
       } catch {
@@ -30,13 +46,17 @@ export default function PaginaPlanoStartup() {
     setFeedback('Plano Destaque contratado com sucesso! Sua startup agora ganha prioridade no ranking.')
   }
 
-  function handleCancelar() {
+  async function handleCancelar() {
+    if (startup?.id) {
+      await atualizarPlanoStartupAPI(startup.id, false)
+    }
     if (typeof window !== 'undefined') {
       localStorage.setItem(CHAVE_PLANO_STARTUP, 'gratuito')
       try {
         const raw = localStorage.getItem(CHAVE_CONTRATACOES_STARTUPS)
         const list = raw ? JSON.parse(raw) : []
-        const filtrado = list.filter((item: string) => item !== 'startup-sessao-atual')
+        const chave = startup?.id ?? 'startup-sessao-atual'
+        const filtrado = list.filter((item: string) => item !== chave && item !== 'startup-sessao-atual')
         localStorage.setItem(CHAVE_CONTRATACOES_STARTUPS, JSON.stringify(filtrado))
       } catch {
         // silencia
@@ -91,8 +111,6 @@ function CartaoPlano({
   onContratar: () => void
   onCancelar: () => void
 }>) {
-  const destaque = plano.id === 'premium'
-
   let botaoAcao = (
     <button
       type="button"
@@ -124,10 +142,7 @@ function CartaoPlano({
   return (
     <section
       aria-labelledby={`plano-${plano.id}`}
-      className={[
-        'flex h-full flex-col rounded-card border bg-surface p-6 shadow-sm',
-        destaque ? 'border-brand-300' : 'border-brand-100',
-      ].join(' ')}
+      className="flex h-full flex-col rounded-card bg-surface p-6 shadow-sm"
     >
       <div className="flex items-center gap-3">
         <h2 id={`plano-${plano.id}`} className="text-lg font-semibold text-ink-900">

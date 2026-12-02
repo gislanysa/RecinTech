@@ -56,7 +56,7 @@ api.interceptors.response.use(
           typeof window !== 'undefined' &&
           window.location &&
           !window.location.pathname.startsWith('/entrar') &&
-          !window.location.pathname.startsWith('/cadastro')
+          !window.location.pathname.startsWith('/criar-conta')
         ) {
           window.location.href = '/entrar'
         }
@@ -103,13 +103,7 @@ export type Company = {
 }
 
 export type { Admin } from './admin.ts'
-import {
-  autenticarAdminLocal,
-  limparSessaoAdmin,
-  obterSessaoAdminAtual,
-  sincronizarContaAdmin,
-  type Admin,
-} from './admin.ts'
+import { limparSessaoAdmin, sincronizarContaAdmin, type Admin } from './admin.ts'
 
 /** O que `/auth/login` e `/auth/restore` devolvem, conforme o tipo da sessão. */
 export type ContaLogada = Startup | Company | Admin
@@ -123,26 +117,14 @@ export type TipoSessao = 'startup' | 'company' | 'admin'
 /**
  * POST /auth/login
  *
- * Autentica um usuário. O backend define um cookie de sessão
- * para startup e empresa. Sessões de admin são mantidas no frontend.
- *
- * Body:
- * ```json
- * { "session": "startup", "email": "user@email.com", "password": "senha123" }
- * ```
- *
- * Respostas:
- * - 200 OK - ContaLogada (Startup, Company ou Admin)
- * - 401 Unauthorized - "Wrong email or password"
+ * Autentica um usuário (startup, company ou admin). O backend define o cookie
+ * assinado `SESSION` para todos os perfis.
  */
 export async function login(
   email: string,
   password: string,
   session: TipoSessao = 'startup',
 ): Promise<ContaLogada> {
-  if (session === 'admin') {
-    return autenticarAdminLocal(email, password)
-  }
   const { data } = await api.post<ContaLogada>('/auth/login', { session, email, password })
   sincronizarContaAdmin(data)
   return data
@@ -151,14 +133,14 @@ export async function login(
 /**
  * POST /auth/logout
  *
- * Encerra a sessão. O backend invalida o cookie e a sessão local de admin é limpa.
+ * Encerra a sessão no backend e limpa eventuais resíduos locais.
  */
 export async function logout(): Promise<void> {
   limparSessaoAdmin()
   try {
     await api.post('/auth/logout')
   } catch {
-    // Silencia se for sessão local
+    // Silencia erro de rede ao sair
   }
 }
 
@@ -169,9 +151,6 @@ export async function logout(): Promise<void> {
  * Retorna true se a sessão foi renovada com sucesso (status 204), ou false caso contrário.
  */
 export async function renovarSessao(): Promise<boolean> {
-  if (typeof window !== 'undefined' && obterSessaoAdminAtual()) {
-    return true
-  }
   try {
     await api.get('/auth/refresh')
     return true
@@ -183,14 +162,9 @@ export async function renovarSessao(): Promise<boolean> {
 /**
  * GET /auth/restore
  *
- * Restaura a sessão ao abrir/recarregar o site.
- * Verifica primeiro sessão de administrador local, depois cookie de sessão via API.
+ * Restaura a sessão ao abrir/recarregar o site usando o cookie `SESSION`.
  */
 export async function restaurarSessao(): Promise<ContaLogada | null> {
-  const admin = obterSessaoAdminAtual()
-  if (admin) {
-    return admin
-  }
   try {
     const { data } = await api.get<ContaLogada>('/auth/restore')
     sincronizarContaAdmin(data)
@@ -209,13 +183,13 @@ export async function restaurarSessao(): Promise<ContaLogada | null> {
 
 /**
  * Descobre o tipo da conta pelo payload:
- * admins têm `role === 'admin'`, empresas têm `size`, startups têm `stage`.
+ * empresas têm `size`, startups têm `stage`, admins têm `role` (ex.: `'admin'` ou `'Default'`).
  */
 export function tipoDaConta(dados: object | null): TipoSessao | null {
   if (!dados) return null
-  if ('role' in dados && (dados as { role?: string }).role === 'admin') return 'admin'
   if ('size' in dados) return 'company'
   if ('stage' in dados) return 'startup'
+  if ('role' in dados && typeof (dados as { role?: unknown }).role === 'string') return 'admin'
   return null
 }
 
@@ -572,4 +546,79 @@ export async function desassociarExpertiseStartup(
   const { data } = await api.delete(`/startup/${startupId}/expertise/${expertiseId}`)
   return data
 }
+
+// ---------------------------------------------------------------------------
+// Direitos LGPD do Titular (Exportação e Exclusão) e Segmentos de Empresa
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/{startup|company}/:id/export
+ *
+ * Exporta os dados do titular em JSON. Caso a rota dedicada ainda não exista
+ * no backend, consolida os dados disponíveis nas rotas atuais.
+ */
+export async function exportarDadosConta(
+  tipo: 'startup' | 'company',
+  id: string,
+  conta: ContaLogada,
+): Promise<Record<string, unknown>> {
+  try {
+    const { data } = await api.get<Record<string, unknown>>(`/${tipo}/${id}/export`)
+    return data
+  } catch {
+    const [lgpd, conexoes] = await Promise.all([
+      api.get(`/${tipo}/${id}/lgpd`).then((r) => r.data).catch(() => []),
+      api
+        .get(`/${tipo}/${id}/connection`, { params: { limit: 100, offset: 0 } })
+        .then((r) => r.data)
+        .catch(() => []),
+    ])
+
+    if (tipo === 'startup') {
+      const [segments, services, technologies, expertises, canvas] = await Promise.all([
+        api.get(`/startup/${id}/segment`).then((r) => r.data).catch(() => []),
+        api.get(`/startup/${id}/service`).then((r) => r.data).catch(() => []),
+        api.get(`/startup/${id}/technology`).then((r) => r.data).catch(() => []),
+        api.get(`/startup/${id}/expertise`).then((r) => r.data).catch(() => []),
+        api.get(`/startup/${id}/canvas`).then((r) => r.data).catch(() => null),
+      ])
+      return {
+        exportado_em: new Date().toISOString(),
+        tipo,
+        conta,
+        tags: { segments, services, technologies, expertises },
+        canvas,
+        conexoes,
+        consentimentos_lgpd: lgpd,
+      }
+    }
+
+    const demandas = await api
+      .get(`/company/${id}/demand`, { params: { limit: 100, offset: 0 } })
+      .then((r) => r.data)
+      .catch(() => [])
+    return {
+      exportado_em: new Date().toISOString(),
+      tipo,
+      conta,
+      demandas,
+      conexoes,
+      consentimentos_lgpd: lgpd,
+    }
+  }
+}
+
+/**
+ * DELETE /api/{startup|company}/:id
+ *
+ * Solicita a exclusão/desativação definitiva da conta pelo titular.
+ */
+export async function excluirConta(
+  tipo: 'startup' | 'company',
+  id: string,
+): Promise<void> {
+  await api.delete(`/${tipo}/${id}`)
+  limparSessaoAdmin()
+}
+
 

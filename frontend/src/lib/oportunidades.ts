@@ -1,4 +1,5 @@
 import {
+  api,
   listarConexoesStartup,
   responderConexaoStartup,
   type ConexaoBackend,
@@ -9,6 +10,7 @@ import { carregarTagsDaStartup } from '@/lib/startups.ts'
 
 export type Oportunidade = {
   id: string
+  company_id?: string
   empresa: string
   demanda: string
   /** 0–100. Valor calculado com base na similaridade entre a startup e a demanda. */
@@ -49,6 +51,33 @@ function normalizarStatusBackend(status: ConexaoBackend['status']): StatusConexa
   }
 }
 
+function obterIdsCandidatadosLocais(startupId: string): Set<string> {
+  const ids = new Set<string>()
+  if (typeof window === 'undefined') return ids
+  try {
+    const raw = localStorage.getItem(`recintech:candidaturas_startup:${startupId}`)
+    const parsed = raw ? JSON.parse(raw) : []
+    if (Array.isArray(parsed)) {
+      for (const id of parsed) {
+        if (typeof id === 'string') ids.add(id)
+      }
+    }
+    const rawProps = localStorage.getItem('recintech:propostas_candidaturas')
+    const propsObj = rawProps ? JSON.parse(rawProps) : {}
+    if (propsObj && typeof propsObj === 'object') {
+      const sufixo = `-${startupId}`
+      for (const chave of Object.keys(propsObj)) {
+        if (chave.endsWith(sufixo)) {
+          ids.add(chave.slice(0, chave.length - sufixo.length))
+        }
+      }
+    }
+  } catch {
+    // Silencioso
+  }
+  return ids
+}
+
 /**
  * GET /api/startup/:id/connection
  *
@@ -62,22 +91,68 @@ export async function listarConexoes(startupId?: string): Promise<{
     try {
       const dados = await listarConexoesStartup(startupId)
       if (Array.isArray(dados)) {
-        const conexoesReais: Conexao[] = dados.map((c) => ({
-          id: `${c.company}-${c.startup}`,
-          company_id: c.company,
-          startup_id: c.startup,
-          oportunidade: {
-            id: `demanda-${c.company}`,
-            empresa: 'Empresa Parceira',
-            demanda: 'Solicitação de conexão e parceria com a sua startup.',
-            compatibilidade: 100,
-            tecnologias: [],
-          },
-          iniciado_por: 'company',
-          status: normalizarStatusBackend(c.status),
-          created_at: c.created_at,
-          respondido_em: c.updated_at !== c.created_at ? c.updated_at : undefined,
-        }))
+        const cacheEmpresas = new Map<string, string>()
+        const cacheDemandasEmpresa = new Map<string, Array<{ id: string; title?: string; titulo?: string }>>()
+        const idsCandidatados = obterIdsCandidatadosLocais(startupId)
+
+        const conexoesReais: Conexao[] = await Promise.all(
+          dados.map(async (c) => {
+            const cAny = c as ConexaoBackend & { company_name?: string; message?: string; demand_title?: string }
+            let nomeEmpresa = cAny.company_name?.trim() || cacheEmpresas.get(c.company)
+            let tituloDemanda = cAny.demand_title?.trim() || cAny.message?.trim()
+
+            if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(c.company)) {
+              if (!nomeEmpresa) {
+                try {
+                  const resp = await api.get<{ name?: string }>(`/company/${c.company}`)
+                  nomeEmpresa = resp?.data?.name?.trim()
+                  if (nomeEmpresa) cacheEmpresas.set(c.company, nomeEmpresa)
+                } catch {
+                  // Fallback abaixo
+                }
+              }
+
+              if (!tituloDemanda) {
+                try {
+                  let demandasEmpresa = cacheDemandasEmpresa.get(c.company)
+                  if (!demandasEmpresa) {
+                    const respDemandas = await api.get<Array<{ id: string; title?: string; titulo?: string }>>(
+                      `/company/${c.company}/demand`,
+                      { params: { limit: 20, offset: 0 } },
+                    )
+                    demandasEmpresa = Array.isArray(respDemandas?.data) ? respDemandas.data : []
+                    cacheDemandasEmpresa.set(c.company, demandasEmpresa)
+                  }
+                  const demandaCandidatada = demandasEmpresa.find((d) => idsCandidatados.has(d.id))
+                  if (demandaCandidatada) {
+                    tituloDemanda = demandaCandidatada.title ?? demandaCandidatada.titulo
+                  } else if (demandasEmpresa.length === 1) {
+                    tituloDemanda = demandasEmpresa[0].title ?? demandasEmpresa[0].titulo
+                  }
+                } catch {
+                  // Fallback abaixo
+                }
+              }
+            }
+
+            return {
+              id: `${c.company}-${c.startup}`,
+              company_id: c.company,
+              startup_id: c.startup,
+              oportunidade: {
+                id: `demanda-${c.company}`,
+                empresa: nomeEmpresa || 'Empresa Parceira',
+                demanda: tituloDemanda || 'Conexão e parceria com a empresa.',
+                compatibilidade: 100,
+                tecnologias: [],
+              },
+              iniciado_por: 'company',
+              status: normalizarStatusBackend(c.status),
+              created_at: c.created_at,
+              respondido_em: c.updated_at !== c.created_at ? c.updated_at : undefined,
+            }
+          }),
+        )
         return { conexoes: conexoesReais, origem: 'api' }
       }
     } catch {
@@ -198,6 +273,50 @@ export async function listarOportunidades(
   oportunidades: Oportunidade[]
   origem: OrigemDosDados
 }> {
+  if (startupId && tagsInformadas === undefined) {
+    try {
+      const [{ data }, demandas] = await Promise.all([
+        api.get<
+          Array<{
+            id: string
+            company_id: string
+            company_name?: string
+            title?: string
+            description?: string
+            budget?: number | null
+            score: number
+          }>
+        >(`/startup/${startupId}/recommendations`),
+        buscarDemandasDisponiveis().catch(() => []),
+      ])
+
+      if (Array.isArray(data) && data.length > 0) {
+        const porId = new Map(demandas.map((d) => [d.id, d]))
+        const oportunidades: Oportunidade[] = data
+          .filter((rec) => !inscritas.has(rec.id))
+          .map((rec) => {
+            const dem = porId.get(rec.id)
+            return {
+              id: rec.id,
+              company_id: rec.company_id,
+              empresa: rec.company_name || dem?.empresa_nome || 'Empresa Parceira',
+              demanda: rec.description || rec.title || dem?.descricao || dem?.titulo || '',
+              compatibilidade: typeof rec.score === 'number' ? rec.score : 0,
+              tecnologias: dem?.tecnologias ?? [],
+              segmento: dem?.segmento,
+              servicos: dem?.servicos,
+              orcamento: rec.budget ?? dem?.orcamento,
+            }
+          })
+          .sort((a, b) => b.compatibilidade - a.compatibilidade)
+
+        return { oportunidades, origem: 'api' }
+      }
+    } catch {
+      // Fallback para o cálculo local abaixo caso o endpoint falhe
+    }
+  }
+
   let tags: Tags | null = tagsInformadas ?? null
   if (!tags && startupId) {
     try {
@@ -219,6 +338,7 @@ export async function listarOportunidades(
     if (compatibilidade > 0) {
       recomendadas.push({
         id: dem.id,
+        company_id: dem.company_id,
         empresa: dem.empresa_nome || 'Empresa Parceira',
         demanda: dem.descricao || dem.titulo,
         compatibilidade,

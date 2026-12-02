@@ -1,5 +1,5 @@
 import Botao from '@/components/Botao.tsx'
-import { CheckIcon, CloseIcon } from '@/components/icons.tsx'
+import { CheckIcon, CloseIcon, SparklesIcon } from '@/components/icons.tsx'
 import { BLOCOS_CANVAS, carregarCanvas, canvasVazio, temConteudo, type CanvasStartup } from '@/lib/canvas.ts'
 import { enviarConviteReuniao, type Demanda } from '@/lib/demandas.ts'
 import { calcularTempoAtuacao } from '@/lib/formatadores.ts'
@@ -38,6 +38,7 @@ function ConteudoModalPerfilStartup({
   const [erroEnvio, setErroEnvio] = useState('')
   const [canvas, setCanvas] = useState<CanvasStartup>(() => canvasVazio())
   const [carregandoCanvas, setCarregandoCanvas] = useState(true)
+  const [aba, setAba] = useState<'perfil' | 'canvas'>('perfil')
 
   useEffect(() => {
     let ativo = true
@@ -90,8 +91,12 @@ function ConteudoModalPerfilStartup({
     }
   }
 
-  const estagioRotulo =
-    startup.stage === 'scaling' ? 'Escala — operação consolidada' : 'Tração — crescimento acelerado'
+  const estagioCurto = startup.stage === 'scaling' ? 'Escala' : 'Tração'
+  const urlSite = startup.website
+    ? startup.website.startsWith('http')
+      ? startup.website
+      : `https://${startup.website}`
+    : ''
 
   return (
     <div
@@ -106,327 +111,395 @@ function ConteudoModalPerfilStartup({
         className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm transition-opacity"
       />
 
-      {/* Card ampliado em destaque */}
-      <div className="relative z-10 flex max-h-[92vh] w-full max-w-3xl flex-col rounded-2xl bg-surface shadow-2xl ring-1 ring-brand-100">
-        {/* Cabeçalho do perfil */}
-        <div className="flex items-start justify-between border-b border-brand-100 p-5 sm:p-6">
-          <div className="flex items-center gap-4">
-            <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-600 to-accent-600 font-display text-xl font-bold text-white shadow-md sm:size-16 sm:text-2xl">
-              {startup.initials || startup.name.slice(0, 2).toUpperCase()}
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2
-                  id="perfil-startup-titulo"
-                  className="font-display text-xl font-bold text-ink-900 sm:text-2xl"
-                >
-                  {startup.name}
-                </h2>
-                <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-200">
-                  {startup.stage === 'scaling' ? 'Escala' : 'Tração'}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-ink-500 sm:text-sm">
-                {startup.city}, {startup.state} • {calcularTempoAtuacao(startup.created_at)}
-              </p>
-            </div>
+      {/* Card ampliado no padrão visual do catálogo */}
+      <div className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-brand-100">
+        <div className="flex-1 overflow-y-auto">
+          {/* Capa superior */}
+          <div className="relative h-28 bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100">
+            <button
+              type="button"
+              onClick={aoFechar}
+              aria-label="Fechar perfil"
+              className="absolute right-4 top-4 grid size-9 place-items-center rounded-full bg-surface/85 text-ink-600 shadow-sm backdrop-blur-sm transition-colors hover:bg-surface hover:text-ink-900"
+            >
+              <CloseIcon className="size-5" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={aoFechar}
-            aria-label="Fechar perfil"
-            className="grid size-9 place-items-center rounded-lg text-ink-500 transition-colors hover:bg-brand-50 hover:text-ink-900"
-          >
-            <CloseIcon className="size-5" />
-          </button>
-        </div>
-
-        {/* Corpo com scroll interno */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-          <div className="flex flex-col gap-6">
-            {/* Mensagem de sucesso do convite */}
-            {conviteSucesso && (
-              <div
-                role="status"
-                className="flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800 ring-1 ring-emerald-200"
+          {/* Cabeçalho centralizado */}
+          <div className="border-b border-brand-100 px-6 pb-0 pt-6">
+            <div className="text-center">
+              <h2
+                id="perfil-startup-titulo"
+                className="font-display text-2xl font-bold text-ink-900"
               >
-                <div className="grid size-6 place-items-center rounded-full bg-emerald-600 text-white">
-                  <CheckIcon className="size-4" />
-                </div>
-                <div>
-                  <p className="font-semibold">Convite para reunião enviado com sucesso!</p>
-                  <p className="text-xs text-emerald-700">
-                    A startup foi notificada e o convite está registrado na aba de Conexões.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* 5.1 Descrição e identificação */}
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                Sobre a startup
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-ink-700">
-                {startup.description || 'Nenhuma descrição detalhada informada pela startup.'}
+                {startup.name}
+              </h2>
+              {startup.tagline && (
+                <p className="mx-auto mt-1.5 max-w-xl text-sm text-ink-600">{startup.tagline}</p>
+              )}
+              <p className="mt-2 text-xs text-ink-500">
+                {[
+                  `${startup.city}, ${startup.state}`,
+                  calcularTempoAtuacao(startup.created_at),
+                  estagioCurto,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
 
-              <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-surface-2 p-3.5 text-xs text-ink-700 sm:grid-cols-3">
-                <div>
-                  <span className="text-ink-500">Maturidade:</span>
-                  <p className="font-medium">{estagioRotulo}</p>
+              {/* Contadores centralizados e ações */}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-6">
+                <div className="text-center">
+                  <p className="text-sm font-bold text-ink-900">{startup.services.length}</p>
+                  <p className="text-[11px] text-ink-500">Serviços</p>
                 </div>
-                <div>
-                  <span className="text-ink-500">Localização:</span>
-                  <p className="font-medium">
-                    {startup.city} - {startup.state}
-                  </p>
+                <div className="text-center">
+                  <p className="text-sm font-bold text-ink-900">{startup.technologies.length}</p>
+                  <p className="text-[11px] text-ink-500">Tecnologias</p>
                 </div>
-                {startup.website && (
-                  <div className="col-span-2 sm:col-span-1">
-                    <span className="text-ink-500">Site oficial:</span>
-                    <p className="truncate">
-                      <a
-                        href={
-                          startup.website.startsWith('http')
-                            ? startup.website
-                            : `https://${startup.website}`
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-brand-600 hover:underline"
-                      >
-                        {startup.website.replace(/^https?:\/\//, '')}
-                      </a>
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 5.3 Serviços, Tecnologias e Segmentos */}
-            <div className="flex flex-col gap-4 border-t border-brand-100 pt-5">
-              {/* Segmentos */}
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                  Segmentos de atuação
-                </h3>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {startup.segments.length > 0 ? (
-                    startup.segments.map((seg) => (
-                      <span
-                        key={seg}
-                        className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200"
-                      >
-                        {seg}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-ink-500">Nenhum segmento listado</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Serviços */}
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                  Soluções e serviços oferecidos
-                </h3>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {startup.services.length > 0 ? (
-                    startup.services.map((srv) => (
-                      <span
-                        key={srv}
-                        className="rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-ink-800 ring-1 ring-brand-200"
-                      >
-                        {srv}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-ink-500">Nenhum serviço listado</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Tecnologias */}
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                  Tecnologias utilizadas
-                </h3>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {startup.technologies.length > 0 ? (
-                    startup.technologies.map((tec) => (
-                      <span
-                        key={tec}
-                        className="rounded-full bg-accent-50 px-2.5 py-0.5 text-xs font-medium text-accent-800 ring-1 ring-accent-200"
-                      >
-                        {tec}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-ink-500">Nenhuma tecnologia listada</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Modelo de Negócio (Business Model Canvas) */}
-            <div className="border-t border-brand-100 pt-5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                  Modelo de negócio (Business Model Canvas)
-                </h3>
                 <a
                   href={`/startups/${startup.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs font-medium text-brand-600 hover:underline"
+                  className="rounded-lg bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-700"
                 >
-                  Ver página completa ↗
+                  Ver página completa
                 </a>
+                {!conviteSucesso && !mostrarFormReuniao && (
+                  <button
+                    type="button"
+                    onClick={() => setMostrarFormReuniao(true)}
+                    className="rounded-lg border border-brand-200 bg-surface px-4 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+                  >
+                    Convidar para reunião
+                  </button>
+                )}
               </div>
 
-              {carregandoCanvas ? (
-                <div className="mt-3 animate-pulse rounded-xl bg-surface-2 p-6 text-center text-xs text-ink-400">
-                  Carregando Business Model Canvas…
+              {/* Abas */}
+              <div className="mt-5 flex justify-center gap-8">
+                <button
+                  type="button"
+                  onClick={() => setAba('perfil')}
+                  className={[
+                    'border-b-2 pb-3 text-sm font-semibold transition-colors',
+                    aba === 'perfil'
+                      ? 'border-ink-900 text-ink-900'
+                      : 'border-transparent text-ink-500 hover:text-ink-800',
+                  ].join(' ')}
+                >
+                  Perfil
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAba('canvas')}
+                  className={[
+                    'border-b-2 pb-3 text-sm font-semibold transition-colors',
+                    aba === 'canvas'
+                      ? 'border-ink-900 text-ink-900'
+                      : 'border-transparent text-ink-500 hover:text-ink-800',
+                  ].join(' ')}
+                >
+                  Business Model Canvas
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Corpo em 2 colunas */}
+          <div className="grid gap-6 bg-surface-2/40 p-6 lg:grid-cols-3">
+            {/* Coluna principal */}
+            <div className="space-y-6 rounded-xl border border-brand-100 bg-surface p-6 lg:col-span-2">
+              {/* Mensagem de sucesso do convite */}
+              {conviteSucesso && (
+                <div
+                  role="status"
+                  className="flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800 ring-1 ring-emerald-200"
+                >
+                  <div className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
+                    <CheckIcon className="size-4" />
+                  </div>
+                  <div>
+                    <p className="font-semibold">Convite para reunião enviado com sucesso!</p>
+                    <p className="text-xs text-emerald-700">
+                      A startup foi notificada e o convite está registrado na aba de Conexões.
+                    </p>
+                  </div>
                 </div>
-              ) : temConteudo(canvas) ? (
-                <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {BLOCOS_CANVAS.map(({ chave, titulo }) => {
-                    const texto = canvas[chave].trim()
-                    return (
-                      <div
-                        key={chave}
-                        className="flex min-h-[90px] flex-col rounded-xl border border-brand-100 bg-surface-2/60 p-3 shadow-xs"
+              )}
+
+              {/* Formulário de convite para reunião (quando acionado) */}
+              {mostrarFormReuniao && !conviteSucesso && (
+                <form
+                  onSubmit={handleEnviarConvite}
+                  className="flex flex-col gap-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 sm:p-5"
+                >
+                  <h4 className="font-display text-sm font-semibold text-ink-900">
+                    Convidar {startup.name} para uma reunião
+                  </h4>
+
+                  {demandas.length > 0 && (
+                    <div>
+                      <label
+                        htmlFor="convite-demanda"
+                        className="block text-xs font-medium text-ink-700"
                       >
-                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
-                          {titulo}
-                        </dt>
-                        <dd
-                          className={
-                            texto
-                              ? 'mt-1 flex-1 whitespace-pre-line text-xs leading-relaxed text-ink-800'
-                              : 'mt-1 flex-1 text-xs italic text-ink-400'
-                          }
-                        >
-                          {texto || 'Não informado'}
-                        </dd>
-                      </div>
-                    )
-                  })}
-                </dl>
+                        Vincular a uma demanda da sua empresa:
+                      </label>
+                      <select
+                        id="convite-demanda"
+                        value={demandaSelecionada}
+                        onChange={(e) => setDemandaSelecionada(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-xs text-ink-900 outline-none focus:ring-2 focus:ring-accent-500"
+                      >
+                        {demandas.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.titulo} ({d.segmento})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="convite-mensagem"
+                      className="block text-xs font-medium text-ink-700"
+                    >
+                      Mensagem de apresentação (opcional):
+                    </label>
+                    <textarea
+                      id="convite-mensagem"
+                      rows={2}
+                      value={mensagem}
+                      onChange={(e) => setMensagem(e.target.value)}
+                      placeholder="Olá! Gostaríamos de conversar sobre nossa demanda tecnológica..."
+                      className="mt-1 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-xs text-ink-900 outline-none focus:ring-2 focus:ring-accent-500"
+                    />
+                  </div>
+
+                  {erroEnvio && (
+                    <p role="alert" className="text-xs text-red-500">
+                      {erroEnvio}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setMostrarFormReuniao(false)}
+                      disabled={enviando}
+                      className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-brand-100"
+                    >
+                      Cancelar
+                    </button>
+                    <Botao type="submit" disabled={enviando}>
+                      {enviando ? 'Enviando convite…' : 'Confirmar convite'}
+                    </Botao>
+                  </div>
+                </form>
+              )}
+
+              {aba === 'perfil' ? (
+                <>
+                  <div>
+                    <h3 className="text-base font-bold text-ink-900">Sobre</h3>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-700">
+                      {startup.description ||
+                        startup.tagline ||
+                        'Nenhuma descrição detalhada informada pela startup.'}
+                    </p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink-900">Serviços</h3>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {startup.services.length > 0 ? (
+                        startup.services.map((srv) => (
+                          <span
+                            key={srv}
+                            className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
+                          >
+                            {srv}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs text-ink-500">Nenhum serviço listado</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink-900">Tecnologias</h3>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {startup.technologies.length > 0 ? (
+                        startup.technologies.map((tec) => (
+                          <span
+                            key={tec}
+                            className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
+                          >
+                            {tec}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs text-ink-500">Nenhuma tecnologia listada</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink-900">Segmentos de atuação</h3>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {startup.segments.length > 0 ? (
+                        startup.segments.map((seg) => (
+                          <span
+                            key={seg}
+                            className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
+                          >
+                            {seg}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs text-ink-500">Nenhum segmento listado</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-brand-100 pt-5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                      Avaliações de empresas parceiras
+                    </h3>
+                    <div className="mt-2 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-4 text-center">
+                      <p className="text-xs text-ink-500">
+                        Esta startup ainda não possui avaliações públicas registradas na plataforma.
+                      </p>
+                      <p className="mt-1 text-[11px] text-ink-500/80">
+                        As avaliações são geradas após a conclusão de projetos ou conexões verificadas.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-brand-100 pt-5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                      Cases de sucesso e projetos realizados
+                    </h3>
+                    <div className="mt-2 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-4 text-center">
+                      <p className="text-xs text-ink-500">
+                        Esta startup ainda não possui cases de sucesso publicados no catálogo.
+                      </p>
+                    </div>
+                  </div>
+                </>
               ) : (
-                <div className="mt-3 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-4 text-center">
-                  <p className="text-xs text-ink-500">
-                    Esta startup ainda não preencheu os blocos do Business Model Canvas.
-                  </p>
+                <div>
+                  <h3 className="text-base font-bold text-ink-900">
+                    Modelo de negócio (Business Model Canvas)
+                  </h3>
+                  {carregandoCanvas ? (
+                    <div className="mt-3 animate-pulse rounded-xl bg-surface-2 p-6 text-center text-xs text-ink-400">
+                      Carregando Business Model Canvas…
+                    </div>
+                  ) : temConteudo(canvas) ? (
+                    <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                      {BLOCOS_CANVAS.map(({ chave, titulo }) => {
+                        const texto = canvas[chave].trim()
+                        return (
+                          <div
+                            key={chave}
+                            className="flex min-h-[90px] flex-col rounded-xl border border-brand-100 bg-surface-2/60 p-3 shadow-xs"
+                          >
+                            <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+                              {titulo}
+                            </dt>
+                            <dd
+                              className={
+                                texto
+                                  ? 'mt-1 flex-1 whitespace-pre-line text-xs leading-relaxed text-ink-800'
+                                  : 'mt-1 flex-1 text-xs italic text-ink-400'
+                              }
+                            >
+                              {texto || 'Não informado'}
+                            </dd>
+                          </div>
+                        )
+                      })}
+                    </dl>
+                  ) : (
+                    <div className="mt-4 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-4 text-center">
+                      <p className="text-xs text-ink-500">
+                        Esta startup ainda não preencheu os blocos do Business Model Canvas.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* 5.2 Avaliações de outras empresas (respeitando a ausência de dados no backend) */}
-            <div className="border-t border-brand-100 pt-5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                Avaliações de empresas parceiras
-              </h3>
-              <div className="mt-2 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-4 text-center">
-                <p className="text-xs text-ink-500">
-                  Esta startup ainda não possui avaliações públicas registradas na plataforma.
-                </p>
-                <p className="mt-1 text-[11px] text-ink-500/80">
-                  As avaliações são geradas após a conclusão de projetos ou conexões verificadas.
-                </p>
-              </div>
-            </div>
-
-            {/* 5.4 Cases de sucesso e projetos realizados */}
-            <div className="border-t border-brand-100 pt-5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                Cases de sucesso e projetos realizados
-              </h3>
-              <div className="mt-2 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-4 text-center">
-                <p className="text-xs text-ink-500">
-                  Esta startup ainda não possui cases de sucesso publicados no catálogo.
-                </p>
-              </div>
-            </div>
-
-            {/* Formulário de convite para reunião (quando acionado) */}
-            {mostrarFormReuniao && !conviteSucesso && (
-              <form
-                onSubmit={handleEnviarConvite}
-                className="flex flex-col gap-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 sm:p-5"
-              >
-                <h4 className="font-display text-sm font-semibold text-ink-900">
-                  Convidar {startup.name} para uma reunião
-                </h4>
-
-                {demandas.length > 0 && (
-                  <div>
-                    <label
-                      htmlFor="convite-demanda"
-                      className="block text-xs font-medium text-ink-700"
-                    >
-                      Vincular a uma demanda da sua empresa:
-                    </label>
-                    <select
-                      id="convite-demanda"
-                      value={demandaSelecionada}
-                      onChange={(e) => setDemandaSelecionada(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-xs text-ink-900 outline-none focus:ring-2 focus:ring-accent-500"
-                    >
-                      {demandas.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.titulo} ({d.segmento})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="convite-mensagem"
-                    className="block text-xs font-medium text-ink-700"
+            {/* Sidebar direita */}
+            <aside className="space-y-4">
+              {urlSite && (
+                <div className="rounded-xl border border-brand-100 bg-surface p-4">
+                  <h3 className="text-sm font-bold text-ink-900">Página inicial</h3>
+                  <a
+                    href={urlSite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2.5 flex items-center justify-between rounded-lg border border-brand-100 bg-surface-2/60 px-3 py-2 text-xs font-medium text-ink-700 transition-colors hover:border-brand-200 hover:text-brand-700"
                   >
-                    Mensagem de apresentação (opcional):
-                  </label>
-                  <textarea
-                    id="convite-mensagem"
-                    rows={2}
-                    value={mensagem}
-                    onChange={(e) => setMensagem(e.target.value)}
-                    placeholder="Olá! Gostaríamos de conversar sobre nossa demanda tecnológica..."
-                    className="mt-1 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-xs text-ink-900 outline-none focus:ring-2 focus:ring-accent-500"
-                  />
+                    <span className="truncate">{startup.website.replace(/^https?:\/\//, '')}</span>
+                    <span className="ml-2 shrink-0 text-brand-600">↗</span>
+                  </a>
                 </div>
+              )}
 
-                {erroEnvio && (
-                  <p role="alert" className="text-xs text-red-500">
-                    {erroEnvio}
-                  </p>
-                )}
+              <div className="rounded-xl border border-brand-100 bg-surface p-4">
+                <h3 className="text-sm font-bold text-ink-900">Resumo da Startup</h3>
+                <ul className="mt-3 space-y-2.5">
+                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
+                    <span className="font-bold text-brand-700">{startup.services.length}</span>
+                    <span className="text-ink-500">Serviços</span>
+                  </li>
+                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
+                    <span className="font-bold text-emerald-700">{startup.technologies.length}</span>
+                    <span className="text-ink-500">Tecnologias</span>
+                  </li>
+                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
+                    <span className="font-bold text-accent-700">{startup.segments.length}</span>
+                    <span className="text-ink-500">Segmentos</span>
+                  </li>
+                </ul>
+              </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setMostrarFormReuniao(false)}
-                    disabled={enviando}
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-brand-100"
-                  >
-                    Cancelar
-                  </button>
-                  <Botao type="submit" disabled={enviando}>
-                    {enviando ? 'Enviando convite…' : 'Confirmar convite'}
-                  </Botao>
+              <div className="rounded-xl border border-brand-100 bg-surface p-4">
+                <h3 className="text-sm font-bold text-ink-900">Selos e Modalidade</h3>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {startup.emDestaque && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300">
+                      <SparklesIcon className="size-3.5 text-amber-600" />
+                      Destaque
+                    </span>
+                  )}
+                  {startup.remote && (
+                    <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200">
+                      Remoto
+                    </span>
+                  )}
+                  {startup.onsite && (
+                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+                      Presencial
+                    </span>
+                  )}
+                  <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-brand-100">
+                    {estagioCurto}
+                  </span>
                 </div>
-              </form>
-            )}
+              </div>
+            </aside>
           </div>
         </div>
 
-        {/* 5.5 Rodapé com Ações do perfil */}
+        {/* Rodapé com Ações do perfil */}
         <div className="flex items-center justify-between border-t border-brand-100 bg-surface-2/40 p-4 sm:p-5">
           <button
             type="button"

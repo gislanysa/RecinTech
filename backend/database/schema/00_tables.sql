@@ -19,6 +19,7 @@ CREATE TABLE startup (
     state text NOT NULL,
     website text NOT NULL DEFAULT '',
     is_active boolean NOT NULL DEFAULT TRUE,
+    is_featured boolean NOT NULL DEFAULT FALSE,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -223,6 +224,7 @@ CREATE TABLE demand (
         budget IS NULL
         OR budget > 0
     ),
+    unlocked_full_list boolean NOT NULL DEFAULT FALSE,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -242,6 +244,11 @@ CREATE TABLE demand_application (
     startup_id uuid NOT NULL REFERENCES startup (id) ON DELETE CASCADE,
     demand_id uuid NOT NULL REFERENCES demand (id) ON DELETE CASCADE,
     application_status demand_application_status NOT NULL DEFAULT 'pending_application',
+    proposed_budget numeric(12, 2) DEFAULT NULL CHECK (
+        proposed_budget IS NULL
+        OR proposed_budget > 0
+    ),
+    justification text NOT NULL DEFAULT '',
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (startup_id, demand_id)
@@ -298,9 +305,26 @@ CREATE TABLE admin_user (
     password_hash text NOT NULL,
     assigned_role text NOT NULL,
     is_active boolean NOT NULL DEFAULT TRUE,
+    is_featured boolean NOT NULL DEFAULT FALSE,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 );
 
 CREATE INDEX idx_admin_user_email ON admin_user (email);
+
+CREATE TABLE audit_log (
+    id uuid DEFAULT uuidv7(),
+    actor_type text NOT NULL,
+    actor_id uuid,
+    action text NOT NULL,
+    resource_type text NOT NULL,
+    resource_id uuid,
+    metadata text NOT NULL DEFAULT '{}',
+    occurred_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX idx_audit_log_occurred_at ON audit_log (occurred_at DESC);
+
+CREATE INDEX idx_audit_log_actor ON audit_log (actor_type, actor_id);

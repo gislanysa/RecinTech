@@ -2,8 +2,9 @@ import Botao from '@/components/Botao.tsx'
 import { Campo } from '@/components/forms/Campo.tsx'
 import { CheckIcon, CloseIcon, UsersIcon } from '@/components/icons.tsx'
 import {
-  adicionarAdmin,
-  alternarStatusAdmin,
+  alternarStatusAdminAPI,
+  carregarAdminsAPI,
+  criarAdminAPI,
   obterAdmins,
   type Admin,
 } from '@/lib/admin.ts'
@@ -27,14 +28,30 @@ export default function AdminUsuarios() {
   const [sucesso, setSucesso] = useState('')
 
   useEffect(() => {
+    let ativo = true
+    carregarAdminsAPI().then((lista) => {
+      if (ativo) setAdmins(lista)
+    })
     function atualizar() {
       setAdmins(obterAdmins())
     }
     window.addEventListener('storage', atualizar)
-    return () => window.removeEventListener('storage', atualizar)
+    return () => {
+      ativo = false
+      window.removeEventListener('storage', atualizar)
+    }
   }, [])
 
-  function handleCriarAdmin(e: React.FormEvent) {
+  useEffect(() => {
+    if (!modalNovoAdmin) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalNovoAdmin(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modalNovoAdmin])
+
+  async function handleCriarAdmin(e: React.FormEvent) {
     e.preventDefault()
     if (!nome.trim() || !email.trim()) {
       setErro('Informe nome e e-mail para o novo administrador.')
@@ -42,8 +59,8 @@ export default function AdminUsuarios() {
     }
 
     try {
-      adicionarAdmin({ name: nome.trim(), email: email.trim(), cargo: cargo.trim() })
-      setAdmins(obterAdmins())
+      const novo = await criarAdminAPI({ name: nome.trim(), email: email.trim(), cargo: cargo.trim() })
+      setAdmins((prev) => [novo, ...prev.filter((a) => a.id !== novo.id)])
       setModalNovoAdmin(false)
       setNome('')
       setEmail('')
@@ -60,10 +77,11 @@ export default function AdminUsuarios() {
     }
   }
 
-  function handleToggleStatus(id: string) {
+  async function handleToggleStatus(id: string) {
+    const atual = admins.find((a) => a.id === id)
     try {
-      alternarStatusAdmin(id)
-      setAdmins(obterAdmins())
+      const atualizado = await alternarStatusAdminAPI(id, atual?.is_active ?? true)
+      setAdmins((prev) => prev.map((a) => (a.id === id ? atualizado : a)))
       setSucesso('Status do administrador atualizado.')
       setTimeout(() => setSucesso(''), 3000)
     } catch (err) {

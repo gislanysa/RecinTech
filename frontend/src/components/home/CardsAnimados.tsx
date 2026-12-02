@@ -122,11 +122,6 @@ export default function CardsAnimados() {
                 >
                   {empresa ? 'Empresa' : 'Startup'}
                 </span>
-                <span
-                  className={['text-[11px]', empresa ? 'text-brand-200' : 'text-ink-500'].join(' ')}
-                >
-                  Exemplo
-                </span>
               </div>
 
               <p

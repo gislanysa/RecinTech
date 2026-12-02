@@ -184,12 +184,14 @@ export default function FormularioLogin() {
 
         {sessao !== 'admin' && (
           <div className="flex items-center justify-end">
-            <Link
-              to="/recuperar-senha"
+            <a
+              href="https://github.com/gislanysa/RecinTech/issues"
+              target="_blank"
+              rel="noreferrer noopener"
               className="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
             >
               Esqueceu a senha?
-            </Link>
+            </a>
           </div>
         )}
 

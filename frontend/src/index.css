@@ -31,15 +31,21 @@
 
   /* Coral frevo — o acento quente. Usado com parcimônia: destaque de match,
      número que importa, estado ativo. Nunca como cor de fundo de seção. */
+  --color-accent-50: oklch(98% 0.011 42);
   --color-accent-100: oklch(95% 0.022 42);
+  --color-accent-200: oklch(90% 0.048 41);
   --color-accent-300: oklch(85% 0.08 40);
   --color-accent-500: oklch(71% 0.175 38);
   --color-accent-600: oklch(63% 0.19 36);
   --color-accent-700: oklch(53% 0.168 34);
+  --color-accent-800: oklch(44% 0.14 34);
 
   /* Tinta e superfícies — cinzas com leve viés azul, para casarem com a marca */
   /* 53% e nao 55%: em 55% o token reprova em AA sobre o canvas (4,29:1). */
+  --color-ink-200: oklch(86% 0.012 245);
+  --color-ink-400: oklch(64% 0.018 245);
   --color-ink-500: oklch(53% 0.022 245);
+  --color-ink-600: oklch(46% 0.025 245);
   --color-ink-700: oklch(40% 0.028 245);
   --color-ink-900: oklch(24% 0.03 245);
   --color-surface: oklch(100% 0 0);

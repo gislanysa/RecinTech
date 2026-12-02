@@ -268,7 +268,7 @@ export default function GraficosStartup({
       </div>
 
       {/* Legendas e contadores */}
-      <div className="flex w-full max-w-xs flex-col gap-3">
+      <div className="flex w-full flex-1 flex-col gap-3.5 sm:max-w-md">
         <div>
           <div className="flex justify-between text-xs font-medium text-ink-700">
             <span className="flex items-center gap-1.5">
@@ -392,7 +392,7 @@ export default function GraficosStartup({
         {/* Gráfico 2: Proporção de Propostas Aceitas */}
         <div
           id="card-grafico-propostas"
-          className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-sm sm:p-6"
+          className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-sm sm:p-6 lg:col-span-2"
         >
           <div>
             <div className="flex items-center justify-between">

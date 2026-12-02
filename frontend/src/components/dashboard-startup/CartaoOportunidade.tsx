@@ -4,12 +4,17 @@ import { formatarMoeda } from '@/lib/formatadores.ts'
 import type { Oportunidade } from '@/lib/oportunidades.ts'
 import { Link } from 'react-router-dom'
 
-export type EstadoDoCard = 'ocioso' | 'interessando' | 'ignorando' | 'interessado' | 'desistindo'
+export type EstadoDoCard =
+  | 'ocioso'
+  | 'interessando'
+  | 'ignorando'
+  | 'interessado'
+  | 'desistindo'
+  | 'aceito'
+  | 'recusado'
 
-function corDaCompatibilidade(valor: number): string {
-  if (valor >= 85) return 'bg-accent-600 text-white'
-  if (valor >= 70) return 'bg-accent-100 text-accent-700'
-  return 'bg-brand-100 text-brand-700'
+function corDaCompatibilidade(_valor: number): string {
+  return 'bg-brand-600 text-white shadow-xs'
 }
 
 export default function CartaoOportunidade({
@@ -26,7 +31,8 @@ export default function CartaoOportunidade({
   onDesistir?: () => void
 }) {
   const ocupado = estado === 'interessando' || estado === 'ignorando' || estado === 'desistindo'
-  const temCandidatura = estado === 'interessado' || estado === 'desistindo'
+  const temCandidatura =
+    estado === 'interessado' || estado === 'desistindo' || estado === 'aceito' || estado === 'recusado'
 
   return (
     <li>
@@ -39,7 +45,35 @@ export default function CartaoOportunidade({
         ].join(' ')}
       >
         <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 text-base font-semibold text-ink-900">{oportunidade.empresa}</h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-base font-semibold text-ink-900">{oportunidade.empresa}</h3>
+            {estado === 'recusado' ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700"
+              >
+                Candidatura recusada
+              </span>
+            ) : estado === 'aceito' ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"
+              >
+                <CheckIcon className="size-3.5 shrink-0" />
+                Match confirmado
+              </span>
+            ) : (
+              temCandidatura && (
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700"
+                >
+                  <CheckIcon className="size-3.5 shrink-0" />
+                  Candidatura enviada
+                </span>
+              )
+            )}
+          </div>
           <span
             className={[
               'shrink-0 rounded-full px-2.5 py-1 text-xs font-bold',
@@ -53,9 +87,9 @@ export default function CartaoOportunidade({
 
         {/* Orçamento da demanda da empresa */}
         {oportunidade.orcamento && oportunidade.orcamento > 0 && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
-            <span className="text-[11px] font-medium text-emerald-700 block">Orçamento que a empresa está disposta a pagar:</span>
-            <p className="font-bold text-sm text-emerald-900">{formatarMoeda(oportunidade.orcamento)}</p>
+          <div className="text-xs">
+            <span className="text-[11px] font-medium text-ink-500 block">Orçamento que a empresa está disposta a pagar:</span>
+            <p className="font-bold text-sm text-ink-900">{formatarMoeda(oportunidade.orcamento)}</p>
           </div>
         )}
 
@@ -76,22 +110,21 @@ export default function CartaoOportunidade({
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
           {temCandidatura ? (
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <p role="status" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-medium text-brand-700">
-                <CheckIcon className="size-4 shrink-0" />
-                Candidatura enviada.
-                <Link to="/dashboard/startup/conexoes" className="underline underline-offset-4 hover:text-brand-800">
-                  Acompanhe em Conexões
-                </Link>
-              </p>
-              {onDesistir && (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-brand-100 pt-3">
+              <Link
+                to="/dashboard/startup/conexoes"
+                className="text-xs font-medium text-brand-700 underline underline-offset-4 hover:text-brand-800"
+              >
+                Acompanhe em Conexões
+              </Link>
+              {onDesistir && estado !== 'recusado' && estado !== 'aceito' && (
                 <button
                   type="button"
                   disabled={ocupado}
                   onClick={onDesistir}
                   className="rounded-full border border-ink-200 bg-white px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {estado === 'desistindo' ? 'Desistindo…' : 'Desistir da candidatura'}
+                  {estado === 'desistindo' ? 'Desistindo…' : 'Desistir da demanda'}
                 </button>
               )}
             </div>

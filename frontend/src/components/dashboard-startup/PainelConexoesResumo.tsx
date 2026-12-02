@@ -49,7 +49,7 @@ function Numero({ rotulo, valor, destaque }: { rotulo: string; valor: number; de
     <div
       className={[
         'rounded-xl p-4 text-center shadow-sm',
-        destaque && valor > 0 ? 'bg-accent-100' : 'bg-surface-2/60',
+        destaque && valor > 0 ? 'bg-brand-100 ring-1 ring-brand-200' : 'bg-surface-2/60',
       ].join(' ')}
     >
       <dd className="font-display text-2xl font-bold text-ink-900">{valor}</dd>

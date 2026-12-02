@@ -30,9 +30,7 @@ export default function Hero() {
 
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <BotaoCirculo to="/startups">Explorar startups</BotaoCirculo>
-              <BotaoCirculo to="/criar-conta" variante="secundario">
-                Quero fazer meu cadastro
-              </BotaoCirculo>
+              <BotaoCirculo to="/criar-conta">Quero fazer meu cadastro</BotaoCirculo>
             </div>
           </div>
 

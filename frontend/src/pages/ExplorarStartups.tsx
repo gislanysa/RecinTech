@@ -186,7 +186,7 @@ export default function ExplorarStartups() {
                 ].join(' ')}
                 aria-pressed={filtros.apenasDestaque}
               >
-                <span>⭐ Destaques</span>
+                <span>Destaques</span>
               </button>
 
               {/* Botão Filtros */}
@@ -232,7 +232,7 @@ export default function ExplorarStartups() {
                   className="rounded-xl border border-gray-300 bg-surface px-3.5 py-2 text-sm font-medium text-ink-800 shadow-sm outline-none transition-all hover:border-gray-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500"
                 >
                   <option value="relevancia">Mais relevantes</option>
-                  <option value="destaques">⭐ Em destaque primeiro</option>
+                  <option value="destaques">Em destaque primeiro</option>
                   <option value="recentes">Mais recentes</option>
                   <option value="nome">Nome A–Z</option>
                 </select>
@@ -288,6 +288,8 @@ export default function ExplorarStartups() {
             filtrosAbertos ? 'translate-x-0' : '-translate-x-full pointer-events-none',
           ].join(' ')}
           aria-label="Filtros de startups"
+          aria-hidden={!filtrosAbertos}
+          inert={!filtrosAbertos ? true : undefined}
         >
           {/* Header da Sidebar */}
           <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">

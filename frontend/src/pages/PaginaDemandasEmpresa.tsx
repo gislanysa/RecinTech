@@ -3,7 +3,12 @@ import PainelDemandas from '@/components/dashboard-empresa/PainelDemandas.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
 import { useDemandas } from '@/hooks/useDemandas.ts'
 import type { Company } from '@/lib/api.ts'
-import { calcularRecomendacoes, type Demanda } from '@/lib/demandas.ts'
+import {
+  atualizarDemanda,
+  calcularRecomendacoes,
+  excluirDemanda,
+  type Demanda,
+} from '@/lib/demandas.ts'
 import { listarStartups, type StartupCatalogo } from '@/lib/startups.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
@@ -26,6 +31,7 @@ export default function PaginaDemandasEmpresa() {
     temPaginaAnterior,
     recarregar,
     salvarDemandaLocal,
+    removerDemandaLocal,
   } = useDemandas({
     companyId: empresa?.id,
     porPagina: DEMANDAS_POR_PAGINA,
@@ -62,6 +68,24 @@ export default function PaginaDemandasEmpresa() {
     }
     return mapa
   }, [demandas, startups])
+
+  async function handleEncerrarDemanda(demanda: Demanda) {
+    try {
+      const atualizada = await atualizarDemanda(demanda.id, { status: 'encerrada' })
+      salvarDemandaLocal({ ...demanda, ...atualizada, status: 'encerrada' })
+    } catch {
+      // Falha silenciosa
+    }
+  }
+
+  async function handleExcluirDemanda(demanda: Demanda) {
+    try {
+      await excluirDemanda(demanda.id)
+      removerDemandaLocal(demanda.id)
+    } catch {
+      // Falha silenciosa
+    }
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -129,6 +153,8 @@ export default function PaginaDemandasEmpresa() {
           setDemandaEmEdicao(null)
         }}
         aoSalvar={salvarDemandaLocal}
+        aoEncerrar={(demanda) => handleEncerrarDemanda(demanda)}
+        aoExcluir={(demanda) => handleExcluirDemanda(demanda)}
       />
     </div>
   )

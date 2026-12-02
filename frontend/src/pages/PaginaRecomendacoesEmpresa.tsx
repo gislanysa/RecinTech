@@ -28,7 +28,13 @@ export default function PaginaRecomendacoesEmpresa() {
   const [demandaSugeridaParaModal, setDemandaSugeridaParaModal] = useState<string | undefined>()
 
   useEffect(() => {
-    listarStartups({ limit: 50, offset: 0 })
+    listarStartups({
+      limit: 50,
+      offset: 0,
+      aoAtualizar: (atualizada) => {
+        setStartups((prev) => prev.map((s) => (s.id === atualizada.id ? atualizada : s)))
+      },
+    })
       .then(setStartups)
       .finally(() => setCarregandoStartups(false))
   }, [])

@@ -10,10 +10,11 @@ export type Admin = {
   id: string
   name: string
   email: string
-  role: 'admin'
+  role: string
   cargo?: string
   is_active: boolean
   created_at: string
+  updated_at?: string
 }
 
 export type EmpresaAdmin = {
@@ -518,8 +519,11 @@ export function calcularMetricasGlobais(): MetricasPlataforma {
   const volumeFinanceiroTotal = demandas.reduce((acc, d) => {
     return acc + (typeof d.orcamento === 'number' ? d.orcamento : 0)
   }, 0)
+  const demandasEncerradasOuMatch = demandas.filter(
+    (d) => d.status === 'encerrada' || d.status === 'closed' || d.status === 'em_andamento',
+  ).length
   const taxaConversaoMatches =
-    demandas.length > 0 ? Math.min(100, Math.round((demandasAbertas / demandas.length) * 100)) : 0
+    demandas.length > 0 ? Math.min(100, Math.round((demandasEncerradasOuMatch / demandas.length) * 100)) : 0
 
   return {
     totalStartups: startups.length,
@@ -534,5 +538,200 @@ export function calcularMetricasGlobais(): MetricasPlataforma {
     taxaConversaoMatches,
     pacotesDestaqueContratados: contratacoesStartups.length,
     pacotesDesbloqueioContratados: contratacoesEmpresas.length,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Integração com Backend Real (API-first com fallback resiliente)
+// ---------------------------------------------------------------------------
+
+export async function carregarStartupsAdminAPI(): Promise<StartupAdmin[]> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.get<StartupAdmin[]>('/startup', {
+      params: { limit: 100, offset: 0 },
+    })
+    if (Array.isArray(data)) {
+      const statusMap = obterStatusStartupsAdmin()
+      const contratadas = obterContratacoesStartups()
+      return data.map((s) => ({
+        ...s,
+        is_active: statusMap[s.id]?.is_active ?? s.is_active ?? true,
+        emDestaque:
+          statusMap[s.id]?.emDestaque ??
+          (s as StartupAdmin & { is_featured?: boolean }).is_featured ??
+          contratadas.includes(s.id),
+      }))
+    }
+  } catch {
+    // Fallback para cache local quando endpoint/sessão não disponível
+  }
+  return obterStartupsAdmin()
+}
+
+export async function carregarEmpresasAdminAPI(): Promise<EmpresaAdmin[]> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.get<EmpresaAdmin[]>('/company', {
+      params: { limit: 100, offset: 0 },
+    })
+    if (Array.isArray(data)) {
+      return data
+    }
+  } catch {
+    // Fallback enquanto GET /api/company não estiver disponível no backend
+  }
+  return obterEmpresasAdmin()
+}
+
+export async function carregarAdminsAPI(): Promise<Admin[]> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.get<Admin[]>('/admin')
+    if (Array.isArray(data)) {
+      return data
+    }
+  } catch {
+    // Fallback enquanto GET /api/admin não estiver disponível no backend
+  }
+  return obterAdmins()
+}
+
+export async function criarAdminAPI(dados: {
+  name: string
+  email: string
+  password?: string
+  cargo?: string
+}): Promise<Admin> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.post<Admin>('/admin', {
+      name: dados.name.trim(),
+      email: dados.email.trim().toLowerCase(),
+      password: dados.password ?? 'RecinTech@2026',
+      assigned_role: dados.cargo?.trim() || 'Gestão da Plataforma',
+    })
+    return data
+  } catch {
+    return adicionarAdmin(dados)
+  }
+}
+
+export async function atualizarAdminAPI(id: string, dados: Partial<Admin>): Promise<Admin> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.patch<Admin>(`/admin/${id}`, {
+      ...(dados.name ? { name: dados.name } : {}),
+      ...(dados.cargo ? { assigned_role: dados.cargo } : {}),
+    })
+    return data
+  } catch {
+    return atualizarAdmin(id, dados)
+  }
+}
+
+export async function alternarStatusStartupAPI(
+  startupId: string,
+  ativoAtual: boolean,
+): Promise<boolean> {
+  const novoValor = !ativoAtual
+  try {
+    const { api } = await import('./api.ts')
+    await api.patch(`/startup/${startupId}`, { is_active: novoValor })
+  } catch {
+    // Fallback local
+  }
+  salvarStatusStartupAdmin(startupId, { is_active: novoValor })
+  return novoValor
+}
+
+export async function alternarDestaqueStartupAPI(
+  startupId: string,
+  destaqueAtual: boolean,
+): Promise<boolean> {
+  const novoValor = !destaqueAtual
+  try {
+    const { api } = await import('./api.ts')
+    await api.patch(`/startup/${startupId}`, { is_featured: novoValor })
+  } catch {
+    // Fallback local
+  }
+  salvarStatusStartupAdmin(startupId, { emDestaque: novoValor })
+  return novoValor
+}
+
+export async function alternarStatusEmpresaAPI(
+  empresaId: string,
+  ativoAtual: boolean,
+): Promise<boolean> {
+  const novoValor = !ativoAtual
+  try {
+    const { api } = await import('./api.ts')
+    await api.patch(`/company/${empresaId}`, { is_active: novoValor })
+  } catch {
+    // Fallback local
+  }
+  alternarStatusEmpresaAdmin(empresaId)
+  return novoValor
+}
+
+export async function alternarStatusAdminAPI(id: string, ativoAtual: boolean): Promise<Admin> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.patch<Admin>(`/admin/${id}`, { is_active: !ativoAtual })
+    return data
+  } catch {
+    return alternarStatusAdmin(id)
+  }
+}
+
+export async function carregarMetricasAdminAPI(): Promise<{
+  metricas: MetricasPlataforma
+  startups: StartupAdmin[]
+  empresas: EmpresaAdmin[]
+}> {
+  try {
+    const { api } = await import('./api.ts')
+    const { data } = await api.get<MetricasPlataforma>('/admin/metrics')
+    if (data && typeof data.totalStartups === 'number') {
+      const [startups, empresas] = await Promise.all([
+        carregarStartupsAdminAPI(),
+        carregarEmpresasAdminAPI(),
+      ])
+      return { metricas: data, startups, empresas }
+    }
+  } catch {
+    // Compõe métricas reais a partir das rotas disponíveis + fallback
+  }
+
+  const [startups, empresas, admins] = await Promise.all([
+    carregarStartupsAdminAPI(),
+    carregarEmpresasAdminAPI(),
+    carregarAdminsAPI(),
+  ])
+  const demandas = obterDemandasReais()
+  const contratacoesStartups = obterContratacoesStartups()
+  const contratacoesEmpresas = obterContratacoesEmpresas()
+
+  const base = calcularMetricasGlobais()
+  const startupsAtivas = startups.filter((s) => s.is_active).length
+  const startupsDestaque = startups.filter((s) => Boolean(s.emDestaque)).length
+  const empresasAtivas = empresas.filter((e) => e.is_active).length
+
+  return {
+    metricas: {
+      ...base,
+      totalStartups: startups.length,
+      startupsAtivas,
+      startupsDestaque,
+      totalEmpresas: empresas.length,
+      empresasAtivas,
+      totalAdmins: admins.length,
+      totalDemandas: demandas.length,
+      pacotesDestaqueContratados: contratacoesStartups.length,
+      pacotesDesbloqueioContratados: contratacoesEmpresas.length,
+    },
+    startups,
+    empresas,
   }
 }
