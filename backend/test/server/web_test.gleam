@@ -523,10 +523,10 @@ pub fn require_session_test() -> Nil {
 
 pub fn require_startup_session_test() -> Nil {
   use context <- server_test.with_context()
-  let admin = dummy.new_admin(context.database)
+  let startup = dummy.new_startup(context.database)
 
   let handle_request = fn(request) {
-    let request = dummy.with_admin_session(request, context, admin)
+    let request = dummy.with_startup_session(request, context, startup)
     use _ <- web.require_startup_session(request)
     wisp.ok()
   }
