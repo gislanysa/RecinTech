@@ -5,7 +5,8 @@ SELECT
     admin_user.email,
     admin_user.assigned_role,
     admin_user.is_active,
-    admin_user.created_at
+    admin_user.created_at,
+    admin_user.updated_at
 FROM
     public.admin_user
 WHERE

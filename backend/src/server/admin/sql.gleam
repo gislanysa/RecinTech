@@ -23,6 +23,7 @@ pub type GetRow {
     assigned_role: String,
     is_active: Bool,
     created_at: Timestamp,
+    updated_at: Timestamp,
   )
 }
 
@@ -42,6 +43,7 @@ pub fn get(
     use assigned_role <- decode.field(3, decode.string)
     use is_active <- decode.field(4, decode.bool)
     use created_at <- decode.field(5, pog.timestamp_decoder())
+    use updated_at <- decode.field(6, pog.timestamp_decoder())
     decode.success(GetRow(
       id:,
       name:,
@@ -49,6 +51,7 @@ pub fn get(
       assigned_role:,
       is_active:,
       created_at:,
+      updated_at:,
     ))
   }
 
@@ -59,7 +62,8 @@ SELECT
     admin_user.email,
     admin_user.assigned_role,
     admin_user.is_active,
-    admin_user.created_at
+    admin_user.created_at,
+    admin_user.updated_at
 FROM
     public.admin_user
 WHERE
@@ -81,7 +85,7 @@ pub type GetCredentialsRow {
   GetCredentialsRow(id: Uuid, password_hash: String, is_active: Bool)
 }
 
-/// select company id and credentials
+/// select admin id and credentials
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -97,7 +101,7 @@ pub fn get_credentials(
     decode.success(GetCredentialsRow(id:, password_hash:, is_active:))
   }
 
-  "-- select company id and credentials
+  "-- select admin id and credentials
 SELECT
     admin_user.id,
     admin_user.password_hash,
@@ -127,6 +131,7 @@ pub type RegisterRow {
     assigned_role: String,
     is_active: Bool,
     created_at: Timestamp,
+    updated_at: Timestamp,
   )
 }
 
@@ -149,6 +154,7 @@ pub fn register(
     use assigned_role <- decode.field(3, decode.string)
     use is_active <- decode.field(4, decode.bool)
     use created_at <- decode.field(5, pog.timestamp_decoder())
+    use updated_at <- decode.field(6, pog.timestamp_decoder())
     decode.success(RegisterRow(
       id:,
       name:,
@@ -156,6 +162,7 @@ pub fn register(
       assigned_role:,
       is_active:,
       created_at:,
+      updated_at:,
     ))
   }
 
@@ -170,7 +177,8 @@ RETURNING
     email,
     assigned_role,
     is_active,
-    created_at;
+    created_at,
+    updated_at;
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))

@@ -9,4 +9,5 @@ RETURNING
     email,
     assigned_role,
     is_active,
-    created_at;
+    created_at,
+    updated_at;

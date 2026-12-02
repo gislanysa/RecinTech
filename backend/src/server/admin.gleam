@@ -42,6 +42,7 @@ pub type Admin {
     role: String,
     is_active: Bool,
     created_at: timestamp.Timestamp,
+    updated_at: timestamp.Timestamp,
   )
 }
 
@@ -53,12 +54,24 @@ pub fn decoder() -> decode.Decoder(Admin) {
   use role <- decode.field("role", decode.string)
   use is_active <- decode.field("is_active", decode.bool)
   use created_at <- decode.field("created_at", internal.timestamp_decoder())
-  decode.success(Admin(id:, name:, email:, role:, is_active:, created_at:))
+  use updated_at <- decode.field("updated_at", internal.timestamp_decoder())
+
+  decode.success(Admin(
+    id:,
+    name:,
+    email:,
+    role:,
+    is_active:,
+    created_at:,
+    updated_at:,
+  ))
 }
 
 /// Encode an `Admin` into JSON
 pub fn to_json(admin: Admin) -> json.Json {
-  let Admin(id:, name:, email:, role:, is_active:, created_at:) = admin
+  let Admin(id:, name:, email:, role:, is_active:, created_at:, updated_at:) =
+    admin
+
   json.object([
     #("id", internal.uuid_to_json(id)),
     #("name", json.string(name)),
@@ -66,6 +79,7 @@ pub fn to_json(admin: Admin) -> json.Json {
     #("role", json.string(role)),
     #("is_active", json.bool(is_active)),
     #("created_at", internal.timestamp_to_json(created_at)),
+    #("updated_at", internal.timestamp_to_json(updated_at)),
   ])
 }
 
@@ -132,6 +146,7 @@ pub fn register(
     role: row.assigned_role,
     is_active: row.is_active,
     created_at: row.created_at,
+    updated_at: row.updated_at,
   )
 }
 
@@ -227,5 +242,6 @@ pub fn get(
     role: row.assigned_role,
     is_active: row.is_active,
     created_at: row.created_at,
+    updated_at: row.updated_at,
   )
 }

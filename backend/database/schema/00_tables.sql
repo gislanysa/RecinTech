@@ -299,6 +299,7 @@ CREATE TABLE admin_user (
     assigned_role text NOT NULL,
     is_active boolean NOT NULL DEFAULT TRUE,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 );
 

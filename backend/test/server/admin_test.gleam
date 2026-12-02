@@ -31,6 +31,7 @@ pub fn register_admin_test() -> Nil {
       role:,
       is_active: True,
       created_at: returned.created_at,
+      updated_at: returned.updated_at,
     )
 
   Nil
