@@ -173,9 +173,10 @@ const cacheNomesEmpresas = new Map<string, string>()
 const cacheNomesStartups = new Map<string, string>()
 
 async function resolverNomeEmpresa(companyId: string, nomeInline?: string): Promise<string> {
-  if (nomeInline && nomeInline.trim()) {
-    cacheNomesEmpresas.set(companyId, nomeInline.trim())
-    return nomeInline.trim()
+  const inline = nomeInline?.trim()
+  if (inline) {
+    cacheNomesEmpresas.set(companyId, inline)
+    return inline
   }
   const emCache = cacheNomesEmpresas.get(companyId)
   if (emCache) return emCache
@@ -194,9 +195,10 @@ async function resolverNomeEmpresa(companyId: string, nomeInline?: string): Prom
 }
 
 async function resolverNomeStartup(startupId: string, nomeInline?: string): Promise<string> {
-  if (nomeInline && nomeInline.trim()) {
-    cacheNomesStartups.set(startupId, nomeInline.trim())
-    return nomeInline.trim()
+  const inline = nomeInline?.trim()
+  if (inline) {
+    cacheNomesStartups.set(startupId, inline)
+    return inline
   }
   const emCache = cacheNomesStartups.get(startupId)
   if (emCache) return emCache
@@ -383,6 +385,51 @@ export async function listarDemandas(
  *
  * Cria uma nova demanda da empresa no backend.
  */
+function normalizarStatusParaBackend(status?: StatusDemanda): string | undefined {
+  if (!status) return undefined
+  if (status === 'aberta' || status === 'open') return 'open'
+  if (status === 'encerrada' || status === 'closed') return 'closed'
+  if (status === 'cancelada' || status === 'canceled') return 'canceled'
+  return status
+}
+
+function erroEntidadeAusente(err: unknown): boolean {
+  if (!axios.isAxiosError(err) || err.response?.status !== 404) return false
+  const dados = err.response?.data
+  if (typeof dados === 'string') return dados.includes('was not found')
+  return Boolean(dados?.message?.includes('was not found'))
+}
+
+function temAssociacoesNoPayload(payload: Record<string, unknown>): boolean {
+  return (
+    (payload.segments as string[]).length > 0 ||
+    (payload.services as string[]).length > 0 ||
+    (payload.technologies as string[]).length > 0 ||
+    (payload.expertises as string[]).length > 0
+  )
+}
+
+async function sincronizarCamposExtrasDemanda(
+  demandaId: string,
+  orcamento: number | undefined,
+  statusBackend: string | undefined,
+): Promise<void> {
+  if (orcamento === 0) {
+    try {
+      await api.delete(`/company/demand/${demandaId}/budget`)
+    } catch {
+      // Silencioso se a remoção falhar
+    }
+  }
+  if (statusBackend) {
+    try {
+      await api.patch(`/company/demand/${demandaId}/status`, { status: statusBackend })
+    } catch {
+      // Rota de status pode não estar disponível
+    }
+  }
+}
+
 export async function criarDemanda(
   companyId: string,
   dados: CriarDemandaPayload,
@@ -390,8 +437,6 @@ export async function criarDemanda(
   const tituloLimpo = dados.titulo.trim()
   const descricaoLimpa = dados.descricao.trim()
 
-  // Coleta apenas UUIDs reais do catálogo (filtrando UUIDs sintéticos de fallback do cliente,
-  // pois eles não existem no banco de dados e causariam violação de chave estrangeira 404)
   const segmentosUuid = (dados.segmentIds ?? [])
     .concat(ehUuidReal(dados.segmento) ? [dados.segmento] : [])
     .filter(ehUuidReal)
@@ -405,13 +450,7 @@ export async function criarDemanda(
     .filter(ehUuidReal)
 
   const expertisesUuid = (dados.expertiseIds ?? []).filter(ehUuidReal)
-
-  let statusBackend = 'open'
-  if (dados.status === 'closed' || dados.status === 'encerrada') {
-    statusBackend = 'closed'
-  } else if (dados.status === 'canceled' || dados.status === 'cancelada') {
-    statusBackend = 'canceled'
-  }
+  const statusBackend = normalizarStatusParaBackend(dados.status) ?? 'open'
 
   const orcamentoPositivo =
     typeof dados.orcamento === 'number' && Number.isFinite(dados.orcamento) && dados.orcamento > 0
@@ -419,7 +458,6 @@ export async function criarDemanda(
       : undefined
 
   const payload: Record<string, unknown> = {
-    // Campos esperados pelo backend Gleam
     title: tituloLimpo,
     description: descricaoLimpa,
     status: statusBackend,
@@ -428,7 +466,6 @@ export async function criarDemanda(
     services: Array.from(new Set(servicosUuid)),
     expertises: Array.from(new Set(expertisesUuid)),
     technologies: Array.from(new Set(tecnologiasUuid)),
-    // Campos legados para compatibilidade
     titulo: tituloLimpo,
     descricao: descricaoLimpa,
     segmento: dados.segmento,
@@ -441,33 +478,18 @@ export async function criarDemanda(
     const { data } = await api.post<any>(`/company/${companyId}/demand`, payload)
     item = data.demand ?? data
   } catch (err: unknown) {
-    const isMissingEntity =
-      axios.isAxiosError(err) &&
-      err.response?.status === 404 &&
-      (typeof err.response?.data === 'string'
-        ? err.response.data.includes('was not found')
-        : Boolean(err.response?.data?.message?.includes('was not found')))
-
-    const temAssociacoes =
-      (payload.segments as string[]).length > 0 ||
-      (payload.services as string[]).length > 0 ||
-      (payload.technologies as string[]).length > 0 ||
-      (payload.expertises as string[]).length > 0
-
-    if (isMissingEntity && temAssociacoes) {
-      // Se alguma entidade do catálogo não existe no banco de dados, cria a demanda sem as associações que falharam
-      const payloadLimpo = {
-        ...payload,
-        segments: [],
-        services: [],
-        technologies: [],
-        expertises: [],
-      }
-      const { data } = await api.post<any>(`/company/${companyId}/demand`, payloadLimpo)
-      item = data.demand ?? data
-    } else {
+    if (!erroEntidadeAusente(err) || !temAssociacoesNoPayload(payload)) {
       throw err
     }
+    const payloadLimpo = {
+      ...payload,
+      segments: [],
+      services: [],
+      technologies: [],
+      expertises: [],
+    }
+    const { data } = await api.post<any>(`/company/${companyId}/demand`, payloadLimpo)
+    item = data.demand ?? data
   }
 
   const novaDemanda: Demanda = {
@@ -510,18 +532,10 @@ export async function atualizarDemanda(
   const tituloLimpo = dados.titulo?.trim()
   const descricaoLimpa = dados.descricao?.trim()
 
-  let statusBackend: string | undefined = undefined
-  if (dados.status) {
-    if (dados.status === 'aberta') statusBackend = 'open'
-    else if (dados.status === 'encerrada') statusBackend = 'closed'
-    else if (dados.status === 'cancelada') statusBackend = 'canceled'
-    else statusBackend = dados.status
-  }
+  const statusBackend = normalizarStatusParaBackend(dados.status)
 
   const budgetParaEnvio =
-    dados.orcamento !== undefined && typeof dados.orcamento === 'number' && dados.orcamento > 0
-      ? dados.orcamento
-      : undefined
+    typeof dados.orcamento === 'number' && dados.orcamento > 0 ? dados.orcamento : undefined
 
   const payload: Record<string, unknown> = {
     title: tituloLimpo,
@@ -538,21 +552,7 @@ export async function atualizarDemanda(
   const { data } = await api.patch<any>(`/company/demand/${demandaId}`, payload)
   const item = data?.demand ?? data ?? {}
 
-  if (dados.orcamento === 0) {
-    try {
-      await api.delete(`/company/demand/${demandaId}/budget`)
-    } catch {
-      // Silencioso se a remoção falhar
-    }
-  }
-
-  if (statusBackend) {
-    try {
-      await api.patch(`/company/demand/${demandaId}/status`, { status: statusBackend })
-    } catch {
-      // Rota de status pode ainda estar em desenvolvimento no backend
-    }
-  }
+  await sincronizarCamposExtrasDemanda(demandaId, dados.orcamento, statusBackend)
 
   const atualizada: Demanda = {
     id: item.id ?? demandaId,
@@ -598,15 +598,19 @@ export async function listarConvites(companyId: string): Promise<ConviteReuniao[
     })
     if (Array.isArray(data)) {
       return Promise.all(
-        data.map(async (c) => ({
-          id: `${c.company}-${c.startup}`,
-          company_id: c.company,
-          startup_id: c.startup,
-          startup_nome: await resolverNomeStartup(c.startup, c.startup_name),
-          status:
-            c.status === 'accepted' ? 'aceito' : c.status === 'declined' ? 'recusado' : 'pendente',
-          created_at: c.created_at ?? new Date().toISOString(),
-        })),
+        data.map(async (c) => {
+          let status: 'aceito' | 'recusado' | 'pendente' = 'pendente'
+          if (c.status === 'accepted') status = 'aceito'
+          else if (c.status === 'declined') status = 'recusado'
+          return {
+            id: `${c.company}-${c.startup}`,
+            company_id: c.company,
+            startup_id: c.startup,
+            startup_nome: await resolverNomeStartup(c.startup, c.startup_name),
+            status,
+            created_at: c.created_at ?? new Date().toISOString(),
+          }
+        }),
       )
     }
   } catch {

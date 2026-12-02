@@ -23,9 +23,11 @@ RUN gleam export erlang-shipment
 
 # runner step
 FROM ghcr.io/gleam-lang/gleam:${GLEAM_VERSION}-erlang-alpine AS runner
-RUN apk add --no-cache wget
-COPY --from=builder /app/build/erlang-shipment /app
+RUN apk add --no-cache wget \
+    && adduser -D -H -u 10001 appuser
+COPY --from=builder --chown=appuser:appuser /app/build/erlang-shipment /app
 
+USER appuser
 EXPOSE 8000
 WORKDIR /app
 ENTRYPOINT ["./entrypoint.sh"]

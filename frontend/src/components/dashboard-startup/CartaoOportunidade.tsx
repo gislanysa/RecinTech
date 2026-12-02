@@ -47,31 +47,22 @@ export default function CartaoOportunidade({
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-base font-semibold text-ink-900">{oportunidade.empresa}</h3>
-            {estado === 'recusado' ? (
-              <span
-                role="status"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700"
-              >
+            {estado === 'recusado' && (
+              <output className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
                 Candidatura recusada
-              </span>
-            ) : estado === 'aceito' ? (
-              <span
-                role="status"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"
-              >
+              </output>
+            )}
+            {estado === 'aceito' && (
+              <output className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                 <CheckIcon className="size-3.5 shrink-0" />
                 Match confirmado
-              </span>
-            ) : (
-              temCandidatura && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700"
-                >
-                  <CheckIcon className="size-3.5 shrink-0" />
-                  Candidatura enviada
-                </span>
-              )
+              </output>
+            )}
+            {estado !== 'recusado' && estado !== 'aceito' && temCandidatura && (
+              <output className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
+                <CheckIcon className="size-3.5 shrink-0" />
+                Candidatura enviada
+              </output>
             )}
           </div>
           <span

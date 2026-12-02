@@ -605,10 +605,11 @@ export async function criarAdminAPI(dados: {
 }): Promise<Admin> {
   try {
     const { api } = await import('./api.ts')
+    const senhaTemporaria = dados.password?.trim() || crypto.randomUUID()
     const { data } = await api.post<Admin>('/admin', {
       name: dados.name.trim(),
       email: dados.email.trim().toLowerCase(),
-      password: dados.password ?? 'RecinTech@2026',
+      password: senhaTemporaria,
       assigned_role: dados.cargo?.trim() || 'Gestão da Plataforma',
     })
     return data

@@ -92,11 +92,12 @@ function ConteudoModalPerfilStartup({
   }
 
   const estagioCurto = startup.stage === 'scaling' ? 'Escala' : 'Tração'
-  const urlSite = startup.website
-    ? startup.website.startsWith('http')
+  let urlSite = ''
+  if (startup.website) {
+    urlSite = startup.website.startsWith('http')
       ? startup.website
       : `https://${startup.website}`
-    : ''
+  }
 
   return (
     <div
@@ -312,59 +313,9 @@ function ConteudoModalPerfilStartup({
                     </p>
                   </div>
 
-                  <div>
-                    <h3 className="text-sm font-semibold text-ink-900">Serviços</h3>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {startup.services.length > 0 ? (
-                        startup.services.map((srv) => (
-                          <span
-                            key={srv}
-                            className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
-                          >
-                            {srv}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-ink-500">Nenhum serviço listado</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-sm font-semibold text-ink-900">Tecnologias</h3>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {startup.technologies.length > 0 ? (
-                        startup.technologies.map((tec) => (
-                          <span
-                            key={tec}
-                            className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
-                          >
-                            {tec}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-ink-500">Nenhuma tecnologia listada</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-sm font-semibold text-ink-900">Segmentos de atuação</h3>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {startup.segments.length > 0 ? (
-                        startup.segments.map((seg) => (
-                          <span
-                            key={seg}
-                            className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
-                          >
-                            {seg}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-ink-500">Nenhum segmento listado</span>
-                      )}
-                    </div>
-                  </div>
+                  <GrupoChipsPerfil titulo="Serviços" itens={startup.services} vazio="Nenhum serviço listado" />
+                  <GrupoChipsPerfil titulo="Tecnologias" itens={startup.technologies} vazio="Nenhuma tecnologia listada" />
+                  <GrupoChipsPerfil titulo="Segmentos de atuação" itens={startup.segments} vazio="Nenhum segmento listado" />
 
                   <div className="border-t border-brand-100 pt-5">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
@@ -436,66 +387,7 @@ function ConteudoModalPerfilStartup({
               )}
             </div>
 
-            {/* Sidebar direita */}
-            <aside className="space-y-4">
-              {urlSite && (
-                <div className="rounded-xl border border-brand-100 bg-surface p-4">
-                  <h3 className="text-sm font-bold text-ink-900">Página inicial</h3>
-                  <a
-                    href={urlSite}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2.5 flex items-center justify-between rounded-lg border border-brand-100 bg-surface-2/60 px-3 py-2 text-xs font-medium text-ink-700 transition-colors hover:border-brand-200 hover:text-brand-700"
-                  >
-                    <span className="truncate">{startup.website.replace(/^https?:\/\//, '')}</span>
-                    <span className="ml-2 shrink-0 text-brand-600">↗</span>
-                  </a>
-                </div>
-              )}
-
-              <div className="rounded-xl border border-brand-100 bg-surface p-4">
-                <h3 className="text-sm font-bold text-ink-900">Resumo da Startup</h3>
-                <ul className="mt-3 space-y-2.5">
-                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
-                    <span className="font-bold text-brand-700">{startup.services.length}</span>
-                    <span className="text-ink-500">Serviços</span>
-                  </li>
-                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
-                    <span className="font-bold text-emerald-700">{startup.technologies.length}</span>
-                    <span className="text-ink-500">Tecnologias</span>
-                  </li>
-                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
-                    <span className="font-bold text-accent-700">{startup.segments.length}</span>
-                    <span className="text-ink-500">Segmentos</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="rounded-xl border border-brand-100 bg-surface p-4">
-                <h3 className="text-sm font-bold text-ink-900">Selos e Modalidade</h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {startup.emDestaque && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300">
-                      <SparklesIcon className="size-3.5 text-amber-600" />
-                      Destaque
-                    </span>
-                  )}
-                  {startup.remote && (
-                    <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200">
-                      Remoto
-                    </span>
-                  )}
-                  {startup.onsite && (
-                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
-                      Presencial
-                    </span>
-                  )}
-                  <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-brand-100">
-                    {estagioCurto}
-                  </span>
-                </div>
-              </div>
-            </aside>
+            <SidebarPerfilStartup startup={startup} urlSite={urlSite} estagioCurto={estagioCurto} />
           </div>
         </div>
 
@@ -517,5 +409,107 @@ function ConteudoModalPerfilStartup({
         </div>
       </div>
     </div>
+  )
+}
+
+function GrupoChipsPerfil({
+  titulo,
+  itens,
+  vazio,
+}: {
+  titulo: string
+  itens: string[]
+  vazio: string
+}) {
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-ink-900">{titulo}</h3>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {itens.length > 0 ? (
+          itens.map((item) => (
+            <span
+              key={item}
+              className="inline-flex items-center rounded-full border border-brand-200 bg-surface-2/70 px-3 py-1 text-xs font-medium text-ink-700"
+            >
+              {item}
+            </span>
+          ))
+        ) : (
+          <span className="text-xs text-ink-500">{vazio}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SidebarPerfilStartup({
+  startup,
+  urlSite,
+  estagioCurto,
+}: {
+  startup: StartupCatalogo
+  urlSite: string
+  estagioCurto: string
+}) {
+  return (
+    <aside className="space-y-4">
+      {urlSite && (
+        <div className="rounded-xl border border-brand-100 bg-surface p-4">
+          <h3 className="text-sm font-bold text-ink-900">Página inicial</h3>
+          <a
+            href={urlSite}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2.5 flex items-center justify-between rounded-lg border border-brand-100 bg-surface-2/60 px-3 py-2 text-xs font-medium text-ink-700 transition-colors hover:border-brand-200 hover:text-brand-700"
+          >
+            <span className="truncate">{startup.website.replace(/^https?:\/\//, '')}</span>
+            <span className="ml-2 shrink-0 text-brand-600">↗</span>
+          </a>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-brand-100 bg-surface p-4">
+        <h3 className="text-sm font-bold text-ink-900">Resumo da Startup</h3>
+        <ul className="mt-3 space-y-2.5">
+          <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
+            <span className="font-bold text-brand-700">{startup.services.length}</span>
+            <span className="text-ink-500">Serviços</span>
+          </li>
+          <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
+            <span className="font-bold text-emerald-700">{startup.technologies.length}</span>
+            <span className="text-ink-500">Tecnologias</span>
+          </li>
+          <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
+            <span className="font-bold text-accent-700">{startup.segments.length}</span>
+            <span className="text-ink-500">Segmentos</span>
+          </li>
+        </ul>
+      </div>
+
+      <div className="rounded-xl border border-brand-100 bg-surface p-4">
+        <h3 className="text-sm font-bold text-ink-900">Selos e Modalidade</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {startup.emDestaque && (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300">
+              <SparklesIcon className="size-3.5 text-amber-600" />
+              Destaque
+            </span>
+          )}
+          {startup.remote && (
+            <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200">
+              Remoto
+            </span>
+          )}
+          {startup.onsite && (
+            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+              Presencial
+            </span>
+          )}
+          <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-brand-100">
+            {estagioCurto}
+          </span>
+        </div>
+      </div>
+    </aside>
   )
 }

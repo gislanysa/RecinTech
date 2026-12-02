@@ -85,7 +85,7 @@ export default function DashboardStartup() {
   }, [startup.id])
 
   const recarregarConexoes = useCallback(() => {
-    Promise.all([
+    void Promise.all([
       listarConexoes(startup.id).then((r) => r.conexoes).catch(() => [] as Conexao[]),
       listarCandidaturasStartupAPI(startup.id).catch(() => [] as CandidaturaStartupItem[]),
     ]).then(([listaConexoes, listaCandidaturas]) => {
@@ -95,7 +95,7 @@ export default function DashboardStartup() {
 
   useEffect(() => {
     let ativo = true
-    Promise.all([
+    void Promise.all([
       listarConexoes(startup.id).then((r) => r.conexoes).catch(() => [] as Conexao[]),
       listarCandidaturasStartupAPI(startup.id).catch(() => [] as CandidaturaStartupItem[]),
     ]).then(([listaConexoes, listaCandidaturas]) => {

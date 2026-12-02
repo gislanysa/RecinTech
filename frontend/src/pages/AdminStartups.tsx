@@ -18,7 +18,7 @@ export default function AdminStartups() {
 
   useEffect(() => {
     let ativo = true
-    carregarStartupsAdminAPI().then((lista) => {
+    void carregarStartupsAdminAPI().then((lista) => {
       if (ativo) setStartups(lista)
     })
     function atualizar() {

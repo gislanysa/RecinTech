@@ -21,6 +21,7 @@ import {
   listarConexoes,
   listarOportunidades,
   manifestarInteresse,
+  type Conexao,
   type Oportunidade,
   type OrigemDosDados,
 } from '@/lib/oportunidades.ts'
@@ -65,6 +66,64 @@ function registrarCandidaturaLocal(startupId: string | undefined, demandId: stri
  *
  * Aparece no dashboard da startup (como resumo) e na página de Oportunidades.
  */
+function resolverEstadoCard(
+  oportunidade: Oportunidade,
+  statusPorDemanda: Map<string, 'pending' | 'accepted' | 'declined'>,
+  statusPorEmpresa: Map<string, 'pendente' | 'aceito' | 'recusado'>,
+  idsCandidatados: Set<string>,
+): EstadoDoCard | undefined {
+  const stDemanda = statusPorDemanda.get(oportunidade.id)
+  if (stDemanda === 'declined') return 'recusado'
+  if (stDemanda === 'accepted') return 'aceito'
+  if (!idsCandidatados.has(oportunidade.id)) return undefined
+
+  const stConexao = oportunidade.company_id ? statusPorEmpresa.get(oportunidade.company_id) : undefined
+  if (stConexao === 'recusado') return 'recusado'
+  if (stConexao === 'aceito') return 'aceito'
+  return 'interessado'
+}
+
+function construirEstadosIniciais(
+  oportunidades: Oportunidade[],
+  candidaturasApi: Array<{ demand: string; status: 'pending' | 'accepted' | 'declined' }>,
+  conexoes: Conexao[],
+  startupAtualId: string | undefined,
+): Record<string, EstadoDoCard> {
+  const idsCandidatados = new Set<string>([
+    ...obterCandidaturasLocais(startupAtualId),
+    ...candidaturasApi.map((c) => c.demand),
+  ])
+  const statusPorEmpresa = new Map<string, 'pendente' | 'aceito' | 'recusado'>()
+  for (const c of conexoes) {
+    if (c.company_id) statusPorEmpresa.set(c.company_id, c.status)
+  }
+  const statusPorDemanda = new Map<string, 'pending' | 'accepted' | 'declined'>()
+  for (const c of candidaturasApi) {
+    statusPorDemanda.set(c.demand, c.status)
+  }
+
+  const estadosIniciais: Record<string, EstadoDoCard> = {}
+  for (const o of oportunidades) {
+    const estado = resolverEstadoCard(o, statusPorDemanda, statusPorEmpresa, idsCandidatados)
+    if (estado) estadosIniciais[o.id] = estado
+  }
+  return estadosIniciais
+}
+
+function montarMensagemCandidatura(
+  tipoProposta: 'aceitou' | 'contraproposta',
+  valorFinal: number | undefined,
+  orcamento: number | undefined,
+): string {
+  if (tipoProposta === 'contraproposta' && valorFinal) {
+    return `com contraproposta de ${formatarMoeda(valorFinal)}`
+  }
+  if (orcamento) {
+    return `aceitando o orçamento de ${formatarMoeda(orcamento)}`
+  }
+  return ''
+}
+
 export default function PainelOportunidades({
   comCabecalho = true,
   limite,
@@ -102,35 +161,8 @@ export default function PainelOportunidades({
       startupAtualId ? listarConexoes(startupAtualId) : Promise.resolve({ conexoes: [], origem: 'api' as const }),
     ])
       .then(([{ oportunidades, origem }, candidaturasApi, { conexoes }]) => {
-        const idsCandidatados = new Set<string>([
-          ...obterCandidaturasLocais(startupAtualId),
-          ...candidaturasApi.map((c) => c.demand),
-        ])
-        const statusPorEmpresa = new Map<string, 'pendente' | 'aceito' | 'recusado'>()
-        for (const c of conexoes) {
-          if (c.company_id) statusPorEmpresa.set(c.company_id, c.status)
-        }
-        const statusPorDemanda = new Map<string, 'pending' | 'accepted' | 'declined'>()
-        for (const c of candidaturasApi) {
-          statusPorDemanda.set(c.demand, c.status)
-        }
-
-        const estadosIniciais: Record<string, EstadoDoCard> = {}
-        for (const o of oportunidades) {
-          const stDemanda = statusPorDemanda.get(o.id)
-          if (stDemanda === 'declined') {
-            estadosIniciais[o.id] = 'recusado'
-          } else if (stDemanda === 'accepted') {
-            estadosIniciais[o.id] = 'aceito'
-          } else if (idsCandidatados.has(o.id)) {
-            const stConexao = o.company_id ? statusPorEmpresa.get(o.company_id) : undefined
-            if (stConexao === 'recusado') estadosIniciais[o.id] = 'recusado'
-            else if (stConexao === 'aceito') estadosIniciais[o.id] = 'aceito'
-            else estadosIniciais[o.id] = 'interessado'
-          }
-        }
         setOportunidades(oportunidades)
-        setEstados(estadosIniciais)
+        setEstados(construirEstadosIniciais(oportunidades, candidaturasApi, conexoes, startupAtualId))
         setCarga({ status: 'ok', origem })
       })
       .catch(() => setCarga({ status: 'erro' }))
@@ -138,42 +170,15 @@ export default function PainelOportunidades({
 
   useEffect(() => {
     let cancelado = false
-    Promise.all([
+    void Promise.all([
       listarOportunidades(startupAtualId, tags),
       startupAtualId ? listarCandidaturasStartupAPI(startupAtualId) : Promise.resolve([]),
       startupAtualId ? listarConexoes(startupAtualId) : Promise.resolve({ conexoes: [], origem: 'api' as const }),
     ])
       .then(([{ oportunidades, origem }, candidaturasApi, { conexoes }]) => {
         if (cancelado) return
-        const idsCandidatados = new Set<string>([
-          ...obterCandidaturasLocais(startupAtualId),
-          ...candidaturasApi.map((c) => c.demand),
-        ])
-        const statusPorEmpresa = new Map<string, 'pendente' | 'aceito' | 'recusado'>()
-        for (const c of conexoes) {
-          if (c.company_id) statusPorEmpresa.set(c.company_id, c.status)
-        }
-        const statusPorDemanda = new Map<string, 'pending' | 'accepted' | 'declined'>()
-        for (const c of candidaturasApi) {
-          statusPorDemanda.set(c.demand, c.status)
-        }
-
-        const estadosIniciais: Record<string, EstadoDoCard> = {}
-        for (const o of oportunidades) {
-          const stDemanda = statusPorDemanda.get(o.id)
-          if (stDemanda === 'declined') {
-            estadosIniciais[o.id] = 'recusado'
-          } else if (stDemanda === 'accepted') {
-            estadosIniciais[o.id] = 'aceito'
-          } else if (idsCandidatados.has(o.id)) {
-            const stConexao = o.company_id ? statusPorEmpresa.get(o.company_id) : undefined
-            if (stConexao === 'recusado') estadosIniciais[o.id] = 'recusado'
-            else if (stConexao === 'aceito') estadosIniciais[o.id] = 'aceito'
-            else estadosIniciais[o.id] = 'interessado'
-          }
-        }
         setOportunidades(oportunidades)
-        setEstados(estadosIniciais)
+        setEstados(construirEstadosIniciais(oportunidades, candidaturasApi, conexoes, startupAtualId))
         setCarga({ status: 'ok', origem })
       })
       .catch(() => {
@@ -225,12 +230,7 @@ export default function PainelOportunidades({
       definirEstado(o.id, 'interessado')
       registrarCandidaturaLocal(startupAtualId, o.id, true)
       onAtualizarConexoes?.()
-      let msgValor = ''
-      if (tipoProposta === 'contraproposta' && valorFinal) {
-        msgValor = `com contraproposta de ${formatarMoeda(valorFinal)}`
-      } else if (o.orcamento) {
-        msgValor = `aceitando o orçamento de ${formatarMoeda(o.orcamento)}`
-      }
+      const msgValor = montarMensagemCandidatura(tipoProposta, valorFinal, o.orcamento)
       setAviso({
         tipo: 'sucesso',
         texto: `Candidatura à demanda de ${o.empresa} enviada com sucesso ${msgValor}! Acompanhe em Conexões.`,

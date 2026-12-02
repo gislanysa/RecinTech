@@ -298,11 +298,16 @@ function PerfilNoMural({ startup, aoFechar }: { startup: StartupCatalogo; aoFech
     return () => window.removeEventListener('keydown', aoTeclar)
   }, [aoFechar])
 
-  const urlSite = startup.website
-    ? startup.website.startsWith('http')
+  let urlSite = ''
+  if (startup.website) {
+    urlSite = startup.website.startsWith('http')
       ? startup.website
       : `https://${startup.website}`
-    : ''
+  }
+
+  let rotuloEstagio: string = startup.stage
+  if (startup.stage === 'scaling') rotuloEstagio = 'Escala'
+  else if (startup.stage === 'traction') rotuloEstagio = 'Tração'
 
   return (
     <div
@@ -523,13 +528,9 @@ function PerfilNoMural({ startup, aoFechar }: { startup: StartupCatalogo; aoFech
                       Presencial
                     </span>
                   )}
-                  {startup.stage && (
+                  {rotuloEstagio && (
                     <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-brand-100">
-                      {startup.stage === 'scaling'
-                        ? 'Escala'
-                        : startup.stage === 'traction'
-                          ? 'Tração'
-                          : startup.stage}
+                      {rotuloEstagio}
                     </span>
                   )}
                 </div>

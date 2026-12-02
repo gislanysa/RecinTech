@@ -26,12 +26,12 @@ export default function Header({ overlay = false }: HeaderProps) {
   // a sessão.
   const { estado, tipoConta } = useAuth()
   const logado = estado === 'autenticado'
-  const rotaDoPainel =
-    tipoConta === 'admin'
-      ? '/dashboard/admin'
-      : tipoConta === 'company'
-        ? '/dashboard/empresa'
-        : '/dashboard/startup'
+  const rotasPainel: Record<string, string> = {
+    admin: '/dashboard/admin',
+    company: '/dashboard/empresa',
+    startup: '/dashboard/startup',
+  }
+  const rotaDoPainel = (tipoConta && rotasPainel[tipoConta]) || '/dashboard/startup'
 
   useEffect(() => {
     if (!overlay) return

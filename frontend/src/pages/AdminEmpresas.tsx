@@ -22,7 +22,7 @@ export default function AdminEmpresas() {
 
   useEffect(() => {
     let ativo = true
-    carregarEmpresasAdminAPI().then((lista) => {
+    void carregarEmpresasAdminAPI().then((lista) => {
       if (ativo) setEmpresas(lista)
     })
     function atualizar() {

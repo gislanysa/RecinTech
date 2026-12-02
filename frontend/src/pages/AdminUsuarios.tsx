@@ -29,7 +29,7 @@ export default function AdminUsuarios() {
 
   useEffect(() => {
     let ativo = true
-    carregarAdminsAPI().then((lista) => {
+    void carregarAdminsAPI().then((lista) => {
       if (ativo) setAdmins(lista)
     })
     function atualizar() {

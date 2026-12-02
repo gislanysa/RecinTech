@@ -43,7 +43,7 @@ export default function PainelRecomendacoes({
   useEffect(() => {
     if (!companyId) return
     let ativo = true
-    buscarStatusDesbloqueioEmpresa(companyId).then((status) => {
+    void buscarStatusDesbloqueioEmpresa(companyId).then((status) => {
       if (ativo && status !== null) {
         setDesbloqueado(status)
         if (status) localStorage.setItem(CHAVE_DESBLOQUEIO, 'true')

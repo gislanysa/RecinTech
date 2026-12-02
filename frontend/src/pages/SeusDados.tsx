@@ -82,33 +82,37 @@ export default function SeusDados() {
     }
   }
 
+  let blocoConsentimento = (
+    <SecaoLegal titulo="Consentimento">
+      <p>
+        Entre na sua conta para ver e alterar o seu consentimento. Sem sessão, não temos como
+        saber de quem são os dados.
+      </p>
+      <div className="mt-2">
+        <Botao to="/entrar">Entrar na minha conta</Botao>
+      </div>
+    </SecaoLegal>
+  )
+  if (sessao === 'autenticado' && conta) {
+    blocoConsentimento =
+      tipo === 'admin' ? (
+        <SecaoLegal titulo="Consentimento">
+          <p>
+            Contas administrativas possuem acesso de governança e moderação e são gerenciadas na
+            área interna de administração.
+          </p>
+        </SecaoLegal>
+      ) : (
+        <BlocoDeConsentimento conta={conta} />
+      )
+  }
+
   return (
     <PaginaLegal
       titulo="Seus dados"
       resumo="Veja o que a plataforma guarda sobre você, controle seu consentimento e saiba como exercer os seus direitos."
     >
-      {sessao === 'autenticado' && conta ? (
-        tipo === 'admin' ? (
-          <SecaoLegal titulo="Consentimento">
-            <p>
-              Contas administrativas possuem acesso de governança e moderação e são gerenciadas na
-              área interna de administração.
-            </p>
-          </SecaoLegal>
-        ) : (
-          <BlocoDeConsentimento conta={conta} />
-        )
-      ) : (
-        <SecaoLegal titulo="Consentimento">
-          <p>
-            Entre na sua conta para ver e alterar o seu consentimento. Sem sessão, não temos como
-            saber de quem são os dados.
-          </p>
-          <div className="mt-2">
-            <Botao to="/entrar">Entrar na minha conta</Botao>
-          </div>
-        </SecaoLegal>
-      )}
+      {blocoConsentimento}
 
       <SecaoLegal titulo="O que guardamos sobre você">
         <p>
@@ -181,9 +185,9 @@ export default function SeusDados() {
             </div>
 
             {avisoTitular && (
-              <p role="status" className="text-sm font-medium text-ink-700">
+              <output className="block text-sm font-medium text-ink-700">
                 {avisoTitular}
-              </p>
+              </output>
             )}
           </div>
         )}
