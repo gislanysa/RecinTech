@@ -40,6 +40,7 @@
 //// }
 //// ```
 
+import gleam/bool
 import gleam/dynamic/decode
 import gleam/float
 import gleam/http
@@ -839,18 +840,16 @@ fn withdraw_demand_application(
   use demand_id <- require_valid_uuid(demand_id)
   use session <- require_startup_session(request)
 
-  case session.id == id {
-    False -> wisp.response(403)
+  // A startup can only withdraw its own application
+  use <- bool.guard(session.id != id, return: wisp.response(403))
 
-    True ->
-      case startup.withdraw_demand_application(database, id, from: demand_id) {
-        Ok(application) ->
-          demand.application_to_json(application)
-          |> json.to_string
-          |> wisp.json_response(200)
+  case startup.withdraw_demand_application(database, id, from: demand_id) {
+    Ok(application) ->
+      demand.application_to_json(application)
+      |> json.to_string
+      |> wisp.json_response(200)
 
-        Error(error) -> handle_startup_error(error)
-      }
+    Error(error) -> handle_startup_error(error)
   }
 }
 
