@@ -23,7 +23,7 @@ erlang_cookie := env("ERLANG_COOKIE", "wibble")
 
 # Server
 database_container_name := "server_postgres"
-docker_compose := "docker compose -f " + (justfile_directory() / ".." / "docker-compose.yaml")
+docker_compose := "docker compose -f " + ".." / "docker-compose.yaml"
 
 [private]
 default:

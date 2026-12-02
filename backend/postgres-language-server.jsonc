@@ -1,5 +1,5 @@
 {
-  "$schema": "https://pg-language-server.com/0.25.7/schema.json",
+  "$schema": "https://pg-language-server.com/0.28.2/schema.json",
   "extends": [],
   "vcs": {
     "enabled": false,
