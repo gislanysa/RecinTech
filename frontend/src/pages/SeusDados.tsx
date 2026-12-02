@@ -82,30 +82,7 @@ export default function SeusDados() {
     }
   }
 
-  let blocoConsentimento = (
-    <SecaoLegal titulo="Consentimento">
-      <p>
-        Entre na sua conta para ver e alterar o seu consentimento. Sem sessão, não temos como
-        saber de quem são os dados.
-      </p>
-      <div className="mt-2">
-        <Botao to="/entrar">Entrar na minha conta</Botao>
-      </div>
-    </SecaoLegal>
-  )
-  if (sessao === 'autenticado' && conta) {
-    blocoConsentimento =
-      tipo === 'admin' ? (
-        <SecaoLegal titulo="Consentimento">
-          <p>
-            Contas administrativas possuem acesso de governança e moderação e são gerenciadas na
-            área interna de administração.
-          </p>
-        </SecaoLegal>
-      ) : (
-        <BlocoDeConsentimento conta={conta} />
-      )
-  }
+  const blocoConsentimento = renderizarBlocoConsentimento(sessao, conta, tipo)
 
   return (
     <PaginaLegal
@@ -302,20 +279,54 @@ function BlocoDeConsentimento({ conta }: { conta: ContaLogada }) {
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Botao disabled={enviando} onClick={() => alternar(!concedido)}>
-          {enviando
-            ? 'Enviando…'
-            : concedido
-              ? 'Revogar meu consentimento'
-              : 'Autorizar o tratamento'}
+        <Botao disabled={enviando} onClick={() => void alternar(!concedido)}>
+          {obterRotuloBotaoConsentimento(enviando, concedido)}
         </Botao>
 
         {aviso && (
-          <p role="status" className="text-sm font-medium text-ink-700">
+          <output className="text-sm font-medium text-ink-700">
             {aviso}
-          </p>
+          </output>
         )}
       </div>
     </section>
   )
+}
+
+
+function renderizarBlocoConsentimento(
+  sessao: string,
+  conta: ContaLogada | null,
+  tipo: string | null,
+) {
+  if (sessao !== 'autenticado' || !conta) {
+    return (
+      <SecaoLegal titulo="Consentimento">
+        <p>
+          Entre na sua conta para ver e alterar o seu consentimento. Sem sessão, não temos como
+          saber de quem são os dados.
+        </p>
+        <div className="mt-2">
+          <Botao to="/entrar">Entrar na minha conta</Botao>
+        </div>
+      </SecaoLegal>
+    )
+  }
+  if (tipo === 'admin') {
+    return (
+      <SecaoLegal titulo="Consentimento">
+        <p>
+          Contas administrativas possuem acesso de governança e moderação e são gerenciadas na área
+          interna de administração.
+        </p>
+      </SecaoLegal>
+    )
+  }
+  return <BlocoDeConsentimento conta={conta} />
+}
+
+
+function obterRotuloBotaoConsentimento(enviando: boolean, concedido: boolean): string {
+  if (enviando) return 'Enviando…'
+  return concedido ? 'Revogar meu consentimento' : 'Autorizar o tratamento'
 }
