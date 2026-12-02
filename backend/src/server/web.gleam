@@ -1242,10 +1242,11 @@ fn grant_company_lgpd_consent(
   version: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   case int.parse(version) {
-    Ok(version) if session.id == id -> {
+    Ok(version) -> {
       use <- require_latest_lgpd_policy(database, version)
 
       case lgpd.grant_consent(database, lgpd.Company(id), version) {
@@ -1258,7 +1259,6 @@ fn grant_company_lgpd_consent(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid policy version: " <> version)
   }
 }
@@ -1325,10 +1325,11 @@ fn revoke_company_lgpd_consent(
   version: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   case int.parse(version) {
-    Ok(version) if session.id == id -> {
+    Ok(version) -> {
       use <- require_latest_lgpd_policy(database, version)
 
       case lgpd.revoke_consent(database, lgpd.Company(id), version) {
@@ -1341,7 +1342,6 @@ fn revoke_company_lgpd_consent(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid policy version: " <> version)
   }
 }
@@ -1828,8 +1828,11 @@ fn register_demand(
   id: String,
 ) -> Response {
   use body <- wisp.require_json(request)
-  use id <- require_valid_uuid(id)
+  use company_id <- require_valid_uuid(id)
+
   use session <- require_company_session(request)
+  use <- require_company_access(database, company_id, session)
+  //     ^^ this also checks if the company exists
 
   let decoder = {
     use title <- decode.field("title", decode.string)
@@ -1878,13 +1881,13 @@ fn register_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == id -> {
+    Ok(payload) -> {
       let result = {
         // registering the demand
         use demand <- result.try(
           demand.register(
             database,
-            company_id: id,
+            company_id: company_id,
             title: payload.title,
             description: payload.description,
             status: payload.status,
@@ -1950,7 +1953,6 @@ fn register_demand(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -1975,6 +1977,30 @@ pub fn require_startup_access(
       }
 
     // Company session, or other startup.
+    Company(_) | Startup(_) -> wisp.response(403)
+  }
+}
+
+/// Require the current session to be allowed to modify the given Company.
+///
+/// Admin sessions may modify any Company. Companies can only
+/// modify their own data.
+pub fn require_company_access(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case session {
+    Company(token) if token == id -> next()
+
+    Admin(_) ->
+      case company.get(database, id) {
+        Error(error) -> handle_company_error(error)
+        Ok(_) -> next()
+      }
+
+    // Startup session, or other company.
     Company(_) | Startup(_) -> wisp.response(403)
   }
 }
@@ -3091,7 +3117,8 @@ fn update_company(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   let decoder = {
     use name <- decode.optional_field("name", "", decode.string)
@@ -3134,7 +3161,7 @@ fn update_company(
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == id -> {
+    Ok(payload) -> {
       let website = case payload.website == uri.empty {
         True -> None
         False -> Some(payload.website)
@@ -3164,7 +3191,6 @@ fn update_company(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -3686,6 +3712,7 @@ fn unassign_expertise_from_expertise(
 ///   case session {
 ///     Startup(id:) -> handle_startup_session(request, id)
 ///     Company(id:) -> handle_company_session(request, id)
+///     Admin(id:) -> handle_admin_session(request, id)
 ///   }
 /// }
 /// ```
@@ -4123,7 +4150,8 @@ fn request_connection(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   let decoder = {
     use id <- decode.field("startup", internal.uuid_decoder())
@@ -4131,7 +4159,7 @@ fn request_connection(
   }
 
   case decode.run(body, decoder) {
-    Ok(startup_id) if session.id == id ->
+    Ok(startup_id) ->
       case company.request_connection(database, id, to: startup_id) {
         Ok(connection) ->
           connection.to_json(connection)
@@ -4141,7 +4169,6 @@ fn request_connection(
         Error(error) -> handle_company_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -4423,21 +4450,17 @@ fn delete_company_connection(
   startup_id: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use startup <- require_valid_uuid(startup_id)
-  use session <- require_company_session(request)
+  use startup_id <- require_valid_uuid(startup_id)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
-  case session.id == id {
-    False -> wisp.response(403)
+  case connection.delete(database, company: id, startup: startup_id) {
+    Ok(deleted) ->
+      connection.to_json(deleted)
+      |> json.to_string
+      |> wisp.json_response(200)
 
-    True ->
-      case connection.delete(database, company: id, startup: startup) {
-        Ok(deleted) ->
-          connection.to_json(deleted)
-          |> json.to_string
-          |> wisp.json_response(200)
-
-        Error(error) -> handle_connection_error(error)
-      }
+    Error(error) -> handle_connection_error(error)
   }
 }
 
