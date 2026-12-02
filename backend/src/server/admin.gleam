@@ -82,10 +82,8 @@ pub fn to_json(admin: Admin) -> json.Json {
 /// )
 ///
 /// case result {
-///   Error(admin.CnpjConflict(..))
-///   | Error(admin.EmailConflict(..)) -> wisp.response(409)
-///
 ///   Ok(admin) -> wisp.response(201)
+///   Error(admin.EmailConflict(..)) -> wisp.response(409)
 ///   Error(_) -> wisp.internal_server_error()
 /// }
 /// ```
@@ -188,9 +186,7 @@ pub fn verify(
 /// ## Examples
 ///
 /// ```gleam
-/// let result = admin.get(context.database, id)
-///
-/// case result {
+/// case admin.get(context.database, id) {
 ///   Ok(admin) -> wisp.ok()
 ///   Error(admin.NotFound(_)) -> wisp.not_found()
 ///   Error(_) -> wisp.internal_server_error()
