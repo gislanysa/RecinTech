@@ -56,6 +56,8 @@ pub type CompanyError {
   ConnectionConflict(uuid.Uuid)
   /// Failed to connect to a Startup
   FailedToCreateConnection(uuid.Uuid)
+
+  DeactivatedAccount(uuid.Uuid)
 }
 
 /// Represents a Company supporting a [Startup](startup.html#Startup).
@@ -337,6 +339,12 @@ pub fn verify(
     list.first(returned.rows)
     |> result.replace_error(EmailNotFound(email:)),
   )
+
+  // Check if the Company account is currently active
+  use _ <- result.try(case row.is_active {
+    True -> Ok(Nil)
+    False -> Error(DeactivatedAccount(row.id))
+  })
 
   // Comparing the given password with the value stored in our Database
   case argus.verify(row.password_hash, password) {

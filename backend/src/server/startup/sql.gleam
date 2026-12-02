@@ -751,7 +751,7 @@ LIMIT
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type GetCredentialsRow {
-  GetCredentialsRow(id: Uuid, password_hash: String)
+  GetCredentialsRow(id: Uuid, password_hash: String, is_active: Bool)
 }
 
 /// select startup id and credentials
@@ -766,17 +766,19 @@ pub fn get_credentials(
   let decoder = {
     use id <- decode.field(0, uuid_decoder())
     use password_hash <- decode.field(1, decode.string)
-    decode.success(GetCredentialsRow(id:, password_hash:))
+    use is_active <- decode.field(2, decode.bool)
+    decode.success(GetCredentialsRow(id:, password_hash:, is_active:))
   }
 
   "-- select startup id and credentials
 SELECT
-    s.id,
-    s.password_hash
+    startup.id,
+    startup.password_hash,
+    startup.is_active
 FROM
-    public.startup AS s
+    public.startup
 WHERE
-    s.email = $1::text;
+    startup.email = $1::text;
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))

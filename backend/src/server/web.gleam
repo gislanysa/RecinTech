@@ -3503,6 +3503,11 @@ fn handle_admin_error(error: admin.AdminError) -> Response {
     admin.FailedToRegisterAdmin ->
       { "Failed to register an Admin" }
       |> wisp.string_body(wisp.internal_server_error(), _)
+
+    admin.DeactivatedAccount(_) -> {
+      "Account deactivated"
+      |> wisp.string_body(wisp.response(403), _)
+    }
   }
 }
 
@@ -5065,6 +5070,10 @@ fn handle_startup_error(error: startup.StartupError) -> Response {
     startup.ApplicationNotFound(id) ->
       { "Application to: " <> uuid.to_string(id) <> " not found" }
       |> wisp.string_body(wisp.not_found(), _)
+
+    startup.DeactivatedAccount(_) ->
+      "Account deactivated"
+      |> wisp.string_body(wisp.response(403), _)
   }
 }
 
@@ -5547,5 +5556,9 @@ fn handle_company_error(error: company.CompanyError) -> Response {
     company.FailedToCreateConnection(_) ->
       "Failed to request connection"
       |> wisp.string_body(wisp.internal_server_error(), _)
+
+    company.DeactivatedAccount(_) ->
+      "Account deactivated"
+      |> wisp.string_body(wisp.response(403), _)
   }
 }

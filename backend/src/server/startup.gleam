@@ -85,6 +85,9 @@ pub type StartupError {
   FailedToApplyToDemand(uuid.Uuid)
   /// No applications found to the given Demand
   ApplicationNotFound(uuid.Uuid)
+
+  /// Company's account is not currently active
+  DeactivatedAccount(uuid.Uuid)
 }
 
 pub type Startup {
@@ -381,6 +384,12 @@ pub fn verify(
     list.first(returned.rows)
     |> result.replace_error(EmailNotFound(email:)),
   )
+
+  // Check if the Startup account is currently active
+  use _ <- result.try(case row.is_active {
+    True -> Ok(Nil)
+    False -> Error(DeactivatedAccount(row.id))
+  })
 
   // Comparing the given password with the value stored in our Database
   case argus.verify(row.password_hash, password) {
