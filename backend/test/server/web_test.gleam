@@ -3170,7 +3170,7 @@ pub fn delete_missing_demand_test() -> Nil {
   Nil
 }
 
-pub fn update_demand_test() -> Nil {
+pub fn update_demand_as_owner_test() -> Nil {
   use context <- server_test.with_context()
 
   let company = dummy.new_company(context.database)
@@ -3187,6 +3187,43 @@ pub fn update_demand_test() -> Nil {
     simulate.browser_request(http.Patch, endpoint)
     |> simulate.json_body(body)
     |> dummy.with_company_session(context, company)
+    |> web.handle_request(context)
+
+  assert response.status == 200
+  expect_json(response)
+
+  let body = simulate.read_body(response)
+  let assert Ok(returned) = json.parse(body, demand.decoder())
+
+  assert returned.id == demand.id
+  assert returned.title == "updated title"
+  assert returned.description == "updated description"
+
+  let assert Ok(persisted) = demand.get(context.database, demand.id)
+  assert persisted.title == "updated title"
+  assert persisted.description == "updated description"
+
+  Nil
+}
+
+pub fn update_demand_as_admin_test() -> Nil {
+  use context <- server_test.with_context()
+
+  let admin = dummy.new_admin(context.database)
+  let company = dummy.new_company(context.database)
+  let demand = dummy.new_demand(context.database, from: company.id)
+
+  let body =
+    json.object([
+      #("title", json.string("updated title")),
+      #("description", json.string("updated description")),
+    ])
+
+  let endpoint = "/api/company/demand/" <> uuid.to_string(demand.id)
+  let response =
+    simulate.browser_request(http.Patch, endpoint)
+    |> simulate.json_body(body)
+    |> dummy.with_admin_session(context, admin)
     |> web.handle_request(context)
 
   assert response.status == 200

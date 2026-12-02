@@ -430,7 +430,7 @@ fn remove_demand_budget(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use session <- require_company_session(request)
-  use _ <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.remove_budget(database, id) {
     Error(error) -> handle_demand_error(error)
@@ -485,7 +485,7 @@ fn update_demand_budget(
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
   use session <- require_company_session(request)
-  use _ <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use budget <- decode.field("budget", decode.float)
@@ -497,7 +497,6 @@ fn update_demand_budget(
   }
 
   case decode.run(body, decoder) {
-    Error(_) -> wisp.bad_request("Invalid JSON")
     Ok(budget) ->
       case demand.update_budget(database, id, budget) {
         Error(error) -> handle_demand_error(error)
@@ -506,6 +505,7 @@ fn update_demand_budget(
           |> json.to_string
           |> wisp.json_response(200)
       }
+    Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
 
@@ -1618,15 +1618,14 @@ fn get_demand_applications(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, id, session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.get_applications(database, id) {
-    Ok(applications) if session.id == owner ->
+    Ok(applications) ->
       json.array(applications, demand.application_to_json)
       |> json.to_string
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -1686,7 +1685,7 @@ fn update_application(
   use demand_id <- require_valid_uuid(demand_id)
   use startup_id <- require_valid_uuid(startup_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand_id, session.id)
+  use <- require_demand_access(database, demand_id, session)
 
   let decoder = {
     use status <- decode.field("status", decode.string)
@@ -1698,7 +1697,7 @@ fn update_application(
   }
 
   case decode.run(body, decoder) {
-    Ok("accepted") if session.id == owner ->
+    Ok("accepted") ->
       case demand.accept_application(database, demand_id, from: startup_id) {
         Ok(application) ->
           demand.application_to_json(application)
@@ -1708,7 +1707,7 @@ fn update_application(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok("declined") if session.id == owner ->
+    Ok("declined") ->
       case demand.decline_application(database, demand_id, from: startup_id) {
         Ok(application) ->
           demand.application_to_json(application)
@@ -1717,9 +1716,6 @@ fn update_application(
 
         Error(error) -> handle_demand_error(error)
       }
-
-    // valid but not authorized
-    Ok("accepted") | Ok("declined") -> wisp.response(403)
 
     Ok(status) -> wisp.bad_request("Invalid application status: " <> status)
     Error(_) -> wisp.bad_request("Invalid JSON")
@@ -1962,6 +1958,32 @@ fn register_demand(
   }
 }
 
+/// Require the current session to be allowed to modify the given Demand.
+///
+/// Admin sessions may modify any Demand. Company sessions may only modify
+/// Demands they own.
+fn require_demand_access(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case session {
+    Admin(_) ->
+      case demand.get(database, id) {
+        Error(error) -> handle_demand_error(error)
+        Ok(_) -> next()
+      }
+
+    Company(company) -> {
+      use _ <- require_demand_owner(database, demand: id, company: company)
+      next()
+    }
+
+    Startup(_) -> wisp.response(403)
+  }
+}
+
 /// ## `PATCH /api/company/demand/:id`
 ///
 /// Update information about a Demand. Missing fields and empty strings are
@@ -2016,9 +2038,9 @@ fn update_demand(
   demand_id: String,
 ) -> Response {
   use body <- wisp.require_json(request)
-  use demand_id <- require_valid_uuid(demand_id)
+  use id <- require_valid_uuid(demand_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand_id, session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use title <- decode.optional_field("title", "", decode.string)
@@ -2037,11 +2059,11 @@ fn update_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == owner -> {
+    Ok(payload) -> {
       let result =
         demand.update(
           database,
-          demand_id,
+          id,
           new_title: string.to_option(payload.title),
           new_description: string.to_option(payload.description),
           new_budget: payload.budget,
@@ -2057,7 +2079,6 @@ fn update_demand(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2421,7 +2442,7 @@ fn assign_segment_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use segment <- decode.field("segment", internal.uuid_decoder())
@@ -2429,7 +2450,7 @@ fn assign_segment_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(segment) if session.id == owner ->
+    Ok(segment) ->
       case demand.assign_segment(database, id, assign: segment) {
         Ok(data) ->
           segment.to_json(data)
@@ -2439,7 +2460,6 @@ fn assign_segment_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2481,15 +2501,14 @@ fn unassign_segment_from_demand(
   use id <- require_valid_uuid(id)
   use segment <- require_valid_uuid(segment_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_segment(database, id, unassign: segment) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       segment.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -2538,7 +2557,7 @@ fn assign_service_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use service <- decode.field("service", internal.uuid_decoder())
@@ -2546,7 +2565,7 @@ fn assign_service_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(service) if session.id == owner ->
+    Ok(service) ->
       case demand.assign_service(database, id, assign: service) {
         Ok(data) ->
           service.to_json(data)
@@ -2556,7 +2575,6 @@ fn assign_service_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2598,15 +2616,14 @@ fn unassign_service_from_demand(
   use id <- require_valid_uuid(id)
   use service <- require_valid_uuid(service_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_service(database, id, unassign: service) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       service.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -2655,7 +2672,7 @@ fn assign_technology_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use technology <- decode.field("technology", internal.uuid_decoder())
@@ -2663,7 +2680,7 @@ fn assign_technology_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(technology) if session.id == owner ->
+    Ok(technology) ->
       case demand.assign_technology(database, id, assign: technology) {
         Ok(data) ->
           technology.to_json(data)
@@ -2673,7 +2690,6 @@ fn assign_technology_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2715,15 +2731,14 @@ fn unassign_technology_from_demand(
   use id <- require_valid_uuid(id)
   use technology <- require_valid_uuid(technology_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_technology(database, id, unassign: technology) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       technology.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -2772,7 +2787,7 @@ fn assign_expertise_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use expertise <- decode.field("expertise", internal.uuid_decoder())
@@ -2780,7 +2795,7 @@ fn assign_expertise_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(expertise) if session.id == owner ->
+    Ok(expertise) ->
       case demand.assign_expertise(database, id, assign: expertise) {
         Ok(data) ->
           expertise.to_json(data)
@@ -2790,7 +2805,6 @@ fn assign_expertise_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2832,15 +2846,14 @@ fn unassign_expertise_from_demand(
   use id <- require_valid_uuid(id)
   use expertise <- require_valid_uuid(expertise_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_expertise(database, id, unassign: expertise) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       expertise.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
