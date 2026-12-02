@@ -1,4 +1,4 @@
-import BotaoCirculo from '@/components/BotaoCirculo.tsx'
+import Botao from '@/components/Botao.tsx'
 import CardsAnimados from '@/components/home/CardsAnimados.tsx'
 
 export default function Hero() {
@@ -29,8 +29,8 @@ export default function Hero() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <BotaoCirculo to="/startups">Explorar startups</BotaoCirculo>
-              <BotaoCirculo to="/criar-conta">Quero fazer meu cadastro</BotaoCirculo>
+              <Botao to="/startups">Explorar startups</Botao>
+              <Botao to="/criar-conta">Quero fazer meu cadastro</Botao>
             </div>
           </div>
 

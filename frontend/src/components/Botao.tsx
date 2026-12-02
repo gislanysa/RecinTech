@@ -1,18 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
-type Props = {
-  children: ReactNode
-  /** Com `to` vira link de navegação; sem `to`, vira `<button>` de formulário. */
-  to?: string
-  type?: 'button' | 'submit'
-  disabled?: boolean
-  onClick?: () => void
-  /** Ocupa a largura toda e centraliza — é como os formulários usam. */
-  bloco?: boolean
-  id?: string
-  'aria-label'?: string
-}
+type TipoBotao = 'button' | 'submit'
 
 /**
  * Botão padrão do site: branco em repouso, azul da marca no hover, com um
@@ -42,7 +31,18 @@ export default function Botao({
   bloco,
   id,
   'aria-label': ariaLabel,
-}: Props) {
+}: Readonly<{
+  children: ReactNode
+  /** Com `to` vira link de navegação; sem `to`, vira `<button>` de formulário. */
+  to?: string
+  type?: TipoBotao
+  disabled?: boolean
+  onClick?: () => void
+  /** Ocupa a largura toda e centraliza — é como os formulários usam. */
+  bloco?: boolean
+  id?: string
+  'aria-label'?: string
+}>) {
   const classe = bloco ? `${ESTILO} w-full justify-center` : ESTILO
 
   if (to) {

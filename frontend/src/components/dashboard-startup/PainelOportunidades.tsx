@@ -340,17 +340,16 @@ export default function PainelOportunidades({
         </div>
       )}
 
-      {aviso && (
-        <p
-          role={aviso.tipo === 'erro' ? 'alert' : 'status'}
-          className={[
-            'mt-4 rounded-xl px-4 py-3 text-sm font-medium',
-            aviso.tipo === 'erro' ? 'bg-accent-100 text-accent-700' : 'bg-brand-50 text-brand-700',
-          ].join(' ')}
-        >
-          {aviso.texto}
-        </p>
-      )}
+      {aviso &&
+        (aviso.tipo === 'erro' ? (
+          <p role="alert" className="mt-4 rounded-xl bg-accent-100 px-4 py-3 text-sm font-medium text-accent-700">
+            {aviso.texto}
+          </p>
+        ) : (
+          <output className="mt-4 block rounded-xl bg-brand-50 px-4 py-3 text-sm font-medium text-brand-700">
+            {aviso.texto}
+          </output>
+        ))}
 
       <div className="mt-4">
         {carga.status === 'carregando' && (
@@ -428,11 +427,11 @@ export default function PainelOportunidades({
 
       {/* Modal de Candidatura e Proposta de Valor */}
       {oportunidadeModal && (
-        <div
-          role="dialog"
+        <dialog
+          open
           aria-modal="true"
           aria-labelledby="modal-proposta-titulo"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-h-none max-w-none items-center justify-center border-0 bg-transparent p-4 sm:p-6"
         >
           <button
             type="button"
@@ -588,7 +587,7 @@ export default function PainelOportunidades({
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   )

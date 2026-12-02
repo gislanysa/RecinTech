@@ -1,7 +1,15 @@
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
+import {
+  SecaoCanvasStartup,
+  SidebarResumoStartup,
+} from '@/components/PerfilStartupCompartilhado.tsx'
 import { CloseIcon, SparklesIcon } from '@/components/icons.tsx'
-import { BLOCOS_CANVAS, carregarCanvas, canvasVazio, temConteudo, type CanvasStartup } from '@/lib/canvas.ts'
-import { calcularTempoAtuacao } from '@/lib/formatadores.ts'
+import { useModalPerfilStartup } from '@/hooks/useModalPerfilStartup.ts'
+import {
+  calcularTempoAtuacao,
+  normalizarUrlSite,
+  traduzirEstagioStartup,
+} from '@/lib/formatadores.ts'
 import { listarStartups, type StartupCatalogo } from '@/lib/startups.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
@@ -33,7 +41,7 @@ export default function MuralStartups() {
 
   useEffect(() => {
     let ativo = true
-    listarStartups({
+    void listarStartups({
       limit: 50,
       offset: 0,
       aoAtualizar: (startup) => {
@@ -121,7 +129,7 @@ export default function MuralStartups() {
       </div>
 
       {areas.length > 0 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por área">
+        <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0" aria-label="Filtrar por área">
           {['', ...areas].map((a) => {
             const ativo = area === a
             return (
@@ -141,27 +149,39 @@ export default function MuralStartups() {
               </button>
             )
           })}
-        </div>
+        </fieldset>
       )}
 
-      {carregando ? (
-        <p className="text-sm text-ink-500">Carregando o mural…</p>
-      ) : resultados.length === 0 ? (
-        <p className="rounded-card bg-surface px-6 py-14 text-center text-sm text-ink-500 shadow-sm">
-          Nenhuma startup encontrada com esses filtros.
-        </p>
-      ) : (
-        <ul className="grid grid-cols-1 gap-x-6 gap-y-10 pt-5 sm:grid-cols-2 lg:grid-cols-3">
-          {resultados.map((startup) => (
-            <li key={startup.id}>
-              <CartaoMural startup={startup} aoAbrir={() => setAberta(startup)} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {renderizarConteudoMural(carregando, resultados, setAberta)}
 
       {aberta && <PerfilNoMural key={aberta.id} startup={aberta} aoFechar={() => setAberta(null)} />}
     </div>
+  )
+}
+
+function renderizarConteudoMural(
+  carregando: boolean,
+  resultados: StartupCatalogo[],
+  aoAbrir: (startup: StartupCatalogo) => void,
+) {
+  if (carregando) {
+    return <p className="text-sm text-ink-500">Carregando o mural…</p>
+  }
+  if (resultados.length === 0) {
+    return (
+      <p className="rounded-card bg-surface px-6 py-14 text-center text-sm text-ink-500 shadow-sm">
+        Nenhuma startup encontrada com esses filtros.
+      </p>
+    )
+  }
+  return (
+    <ul className="grid grid-cols-1 gap-x-6 gap-y-10 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+      {resultados.map((startup) => (
+        <li key={startup.id}>
+          <CartaoMural startup={startup} aoAbrir={() => aoAbrir(startup)} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -172,10 +192,10 @@ MIT License, Copyright (c) Kagamiie (Kagami)
 function CartaoMural({
   startup,
   aoAbrir,
-}: {
+}: Readonly<{
   startup: StartupCatalogo
   aoAbrir: () => void
-}) {
+}>) {
   return (
     <article
       className={[
@@ -248,7 +268,7 @@ function CartaoMural({
   )
 }
 
-function Grupo({ titulo, itens }: { titulo: string; itens: string[] }) {
+function Grupo({ titulo, itens }: Readonly<{ titulo: string; itens: string[] }>) {
   if (itens.length === 0) return null
   return (
     <div>
@@ -267,56 +287,25 @@ function Grupo({ titulo, itens }: { titulo: string; itens: string[] }) {
   )
 }
 
-function PerfilNoMural({ startup, aoFechar }: { startup: StartupCatalogo; aoFechar: () => void }) {
-  const [canvas, setCanvas] = useState<CanvasStartup>(() => canvasVazio())
-  const [carregandoCanvas, setCarregandoCanvas] = useState(true)
-  const [aba, setAba] = useState<'perfil' | 'canvas'>('perfil')
+function PerfilNoMural({ startup, aoFechar }: Readonly<{ startup: StartupCatalogo; aoFechar: () => void }>) {
+  const { canvas, carregandoCanvas, aba, setAba } = useModalPerfilStartup(startup.id, aoFechar)
 
-  useEffect(() => {
-    let ativo = true
-    carregarCanvas(startup.id)
-      .then((c) => {
-        if (ativo) setCanvas(c)
-      })
-      .catch(() => {
-        if (ativo) setCanvas(canvasVazio())
-      })
-      .finally(() => {
-        if (ativo) setCarregandoCanvas(false)
-      })
-
-    return () => {
-      ativo = false
-    }
-  }, [startup.id])
-
-  useEffect(() => {
-    const aoTeclar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') aoFechar()
-    }
-    window.addEventListener('keydown', aoTeclar)
-    return () => window.removeEventListener('keydown', aoTeclar)
-  }, [aoFechar])
-
-  let urlSite = ''
-  if (startup.website) {
-    urlSite = startup.website.startsWith('http')
-      ? startup.website
-      : `https://${startup.website}`
-  }
-
-  let rotuloEstagio: string = startup.stage
-  if (startup.stage === 'scaling') rotuloEstagio = 'Escala'
-  else if (startup.stage === 'traction') rotuloEstagio = 'Tração'
+  const urlSite = normalizarUrlSite(startup.website)
+  const rotuloEstagio = traduzirEstagioStartup(startup.stage)
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      open
       aria-modal="true"
       aria-labelledby="mural-perfil-titulo"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 m-0 flex h-full w-full max-h-none max-w-none items-center justify-center border-0 bg-transparent p-3 sm:p-6"
     >
-      <div onClick={aoFechar} className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm" />
+      <button
+        type="button"
+        aria-label="Fechar perfil"
+        onClick={aoFechar}
+        className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm cursor-default"
+      />
       <div className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-brand-100">
         <div className="overflow-y-auto">
           {/* Capa superior */}
@@ -430,115 +419,14 @@ function PerfilNoMural({ startup, aoFechar }: { startup: StartupCatalogo; aoFech
                   <Grupo titulo="Segmentos de atuação" itens={startup.segments} />
                 </>
               ) : (
-                <div>
-                  <h3 className="text-base font-bold text-ink-900">
-                    Modelo de negócio (Business Model Canvas)
-                  </h3>
-                  {carregandoCanvas ? (
-                    <div className="mt-3 animate-pulse rounded-xl bg-surface-2 p-5 text-center text-xs text-ink-400">
-                      Carregando Business Model Canvas…
-                    </div>
-                  ) : temConteudo(canvas) ? (
-                    <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-                      {BLOCOS_CANVAS.map(({ chave, titulo }) => {
-                        const texto = canvas[chave].trim()
-                        return (
-                          <div
-                            key={chave}
-                            className="flex min-h-[85px] flex-col rounded-xl border border-brand-100 bg-surface-2/60 p-3 shadow-xs"
-                          >
-                            <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
-                              {titulo}
-                            </dt>
-                            <dd
-                              className={
-                                texto
-                                  ? 'mt-1 flex-1 whitespace-pre-line text-xs leading-relaxed text-ink-800'
-                                  : 'mt-1 flex-1 text-xs italic text-ink-400'
-                              }
-                            >
-                              {texto || 'Não informado'}
-                            </dd>
-                          </div>
-                        )
-                      })}
-                    </dl>
-                  ) : (
-                    <div className="mt-4 rounded-xl border border-dashed border-brand-200 bg-surface-2/60 p-5 text-center">
-                      <p className="text-xs text-ink-500">
-                        Esta startup ainda não preencheu o Business Model Canvas.
-                      </p>
-                    </div>
-                  )}
-                </div>
+                <SecaoCanvasStartup canvas={canvas} carregando={carregandoCanvas} />
               )}
             </div>
 
-            {/* Sidebar direita */}
-            <aside className="space-y-4">
-              {urlSite && (
-                <div className="rounded-xl border border-brand-100 bg-surface p-4">
-                  <h3 className="text-sm font-bold text-ink-900">Página inicial</h3>
-                  <a
-                    href={urlSite}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2.5 flex items-center justify-between rounded-lg border border-brand-100 bg-surface-2/60 px-3 py-2 text-xs font-medium text-ink-700 transition-colors hover:border-brand-200 hover:text-brand-700"
-                  >
-                    <span className="truncate">{startup.website.replace(/^https?:\/\//, '')}</span>
-                    <span className="ml-2 shrink-0 text-brand-600">↗</span>
-                  </a>
-                </div>
-              )}
-
-              <div className="rounded-xl border border-brand-100 bg-surface p-4">
-                <h3 className="text-sm font-bold text-ink-900">Resumo da Startup</h3>
-                <ul className="mt-3 space-y-2.5">
-                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
-                    <span className="font-bold text-brand-700">{startup.services.length}</span>
-                    <span className="text-ink-500">Serviços</span>
-                  </li>
-                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
-                    <span className="font-bold text-emerald-700">{startup.technologies.length}</span>
-                    <span className="text-ink-500">Tecnologias</span>
-                  </li>
-                  <li className="flex items-center justify-between rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
-                    <span className="font-bold text-accent-700">{startup.segments.length}</span>
-                    <span className="text-ink-500">Segmentos</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="rounded-xl border border-brand-100 bg-surface p-4">
-                <h3 className="text-sm font-bold text-ink-900">Selos e Modalidade</h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {startup.emDestaque && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300">
-                      <SparklesIcon className="size-3.5 text-amber-600" />
-                      Destaque
-                    </span>
-                  )}
-                  {startup.remote && (
-                    <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200">
-                      Remoto
-                    </span>
-                  )}
-                  {startup.onsite && (
-                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
-                      Presencial
-                    </span>
-                  )}
-                  {rotuloEstagio && (
-                    <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-brand-100">
-                      {rotuloEstagio}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </aside>
+            <SidebarResumoStartup startup={startup} urlSite={urlSite} rotuloEstagio={rotuloEstagio} />
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
