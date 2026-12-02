@@ -9,6 +9,40 @@ import gleam/time/timestamp.{type Timestamp}
 import pog
 import youid/uuid.{type Uuid}
 
+/// A row you get from running the `check_empty` query
+/// defined in `./src/server/admin/sql/check_empty.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type CheckEmptyRow {
+  CheckEmptyRow(found: Int)
+}
+
+/// return a row if a table is not empty
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn check_empty(
+  db: pog.Connection,
+) -> Result(pog.Returned(CheckEmptyRow), pog.QueryError) {
+  let decoder = {
+    use found <- decode.field(0, decode.int)
+    decode.success(CheckEmptyRow(found:))
+  }
+
+  "-- return a row if a table is not empty
+SELECT
+    1 AS found
+FROM
+    public.admin_user;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `get` query
 /// defined in `./src/server/admin/sql/get.sql`.
 ///

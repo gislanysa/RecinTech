@@ -245,3 +245,34 @@ pub fn get(
     updated_at: row.updated_at,
   )
 }
+
+/// Check if there is already an admin registered in the Database, and register
+/// a new one if none is found.
+///
+/// Run this function when starting the server.
+pub fn seed(
+  database: pog.Connection,
+  email: email.Email,
+  password: String,
+) -> Result(Nil, AdminError) {
+  use returned <- result.try(
+    sql.check_empty(database)
+    |> result.map_error(DatabaseError),
+  )
+
+  case returned.rows {
+    // No administrators found
+    [] ->
+      register(
+        database,
+        name: "Admin",
+        email:,
+        password:,
+        assigned_role: "Default",
+      )
+      |> result.replace(Nil)
+
+    // There is already an admin registered
+    [_found, ..] -> Ok(Nil)
+  }
+}
