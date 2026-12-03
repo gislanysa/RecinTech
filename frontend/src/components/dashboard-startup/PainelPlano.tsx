@@ -28,7 +28,7 @@ export default function PainelPlano() {
 
       <Link
         to="/dashboard/startup/plano"
-        className="mt-3 block rounded-xl bg-accent-600 px-3 py-1.5 text-center text-xs font-semibold text-white transition-colors hover:bg-accent-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-300"
+        className="btn btn-primario btn-sm mt-3 w-full"
       >
         Conhecer Plano Premium
       </Link>

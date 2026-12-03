@@ -95,7 +95,7 @@ export default function DashboardEmpresa() {
         </div>
         <Link
           to="/dashboard/empresa/perfil"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-surface px-3.5 py-2 text-sm font-medium text-ink-700 shadow-2xs transition-colors hover:border-brand-300 hover:bg-brand-50"
+          className="btn btn-secundario"
         >
           <UserIcon className="size-4 text-brand-600" />
           Meu perfil

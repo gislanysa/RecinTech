@@ -59,7 +59,7 @@ describe('MeuPerfilEmpresa - Visualização e Edição de Perfil', () => {
 
     expect(screen.getByRole('heading', { name: 'Meu perfil' })).toBeInTheDocument()
     expect(screen.getByText('Porto Soluções Corporativas')).toBeInTheDocument()
-    expect(screen.getByText('Média — 50 a 249 colaboradores')).toBeInTheDocument()
+    expect(screen.getByText('Média (50 a 249 colaboradores)')).toBeInTheDocument()
     expect(screen.getByText('12.345.678/0001-99')).toBeInTheDocument()
     expect(screen.getByText('Recife, PE')).toBeInTheDocument()
     expect(screen.getByText('portosolucoes.com.br')).toBeInTheDocument()
@@ -114,7 +114,7 @@ describe('MeuPerfilEmpresa - Visualização e Edição de Perfil', () => {
     expect(mockDefinirConta).toHaveBeenCalledWith(empresaAtualizada)
     expect(await screen.findByText('Perfil da empresa atualizado com sucesso!')).toBeInTheDocument()
     expect(screen.getByText('Porto Soluções Globais')).toBeInTheDocument()
-    expect(screen.getByText('Grande — 250 ou mais colaboradores')).toBeInTheDocument()
+    expect(screen.getByText('Grande (250 ou mais colaboradores)')).toBeInTheDocument()
   })
 
   it('não permite salvar se o nome estiver em branco', () => {

@@ -326,10 +326,28 @@ export const OFFSET_PADRAO_STARTUPS = 0
 export async function buscarStartups(
   limit: number = LIMITE_PADRAO_STARTUPS,
   offset: number = OFFSET_PADRAO_STARTUPS,
+  filtros?: {
+    q?: string
+    stage?: string
+    state?: string
+    city?: string
+    segment?: string
+    service?: string
+    technology?: string
+    expertise?: string
+  },
 ): Promise<StartupReal[]> {
-  const params = {
+  const params: Record<string, unknown> = {
     limit: Math.max(1, Math.floor(limit)),
     offset: Math.max(0, Math.floor(offset)),
+    ...(filtros?.q ? { q: filtros.q } : {}),
+    ...(filtros?.stage ? { stage: filtros.stage } : {}),
+    ...(filtros?.state ? { state: filtros.state } : {}),
+    ...(filtros?.city ? { city: filtros.city } : {}),
+    ...(filtros?.segment ? { segment: filtros.segment } : {}),
+    ...(filtros?.service ? { service: filtros.service } : {}),
+    ...(filtros?.technology ? { technology: filtros.technology } : {}),
+    ...(filtros?.expertise ? { expertise: filtros.expertise } : {}),
   }
   const { data } = await api.get<StartupReal[]>('/startup', { params })
   return data

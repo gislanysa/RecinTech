@@ -19,6 +19,7 @@ CREATE TABLE startup (
     state text NOT NULL,
     website text NOT NULL DEFAULT '',
     is_active boolean NOT NULL DEFAULT TRUE,
+    is_featured boolean NOT NULL DEFAULT FALSE,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -207,18 +208,23 @@ CREATE INDEX idx_startup_technology_startup_id ON startup_technology (startup_id
 
 CREATE INDEX idx_startup_technology_technology_id ON startup_technology (technology_id);
 
-CREATE TYPE demand_status AS enum ('open', 'closed', 'canceled');
+CREATE TYPE demand_status AS enum (
+    'open_demand',
+    'closed_demand',
+    'canceled_demand'
+);
 
 CREATE TABLE demand (
     id uuid DEFAULT uuidv7(),
     company_id uuid NOT NULL REFERENCES company (id) ON DELETE CASCADE,
     title text NOT NULL,
     description text NOT NULL,
-    demand_status demand_status NOT NULL DEFAULT 'open',
+    demand_status demand_status NOT NULL DEFAULT 'open_demand',
     budget numeric(12, 2) DEFAULT NULL CHECK (
         budget IS NULL
         OR budget > 0
     ),
+    unlocked_full_list boolean NOT NULL DEFAULT FALSE,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -238,6 +244,11 @@ CREATE TABLE demand_application (
     startup_id uuid NOT NULL REFERENCES startup (id) ON DELETE CASCADE,
     demand_id uuid NOT NULL REFERENCES demand (id) ON DELETE CASCADE,
     application_status demand_application_status NOT NULL DEFAULT 'pending_application',
+    proposed_budget numeric(12, 2) DEFAULT NULL CHECK (
+        proposed_budget IS NULL
+        OR proposed_budget > 0
+    ),
+    justification text NOT NULL DEFAULT '',
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (startup_id, demand_id)
@@ -286,3 +297,72 @@ CREATE TABLE demand_technology (
 CREATE INDEX idx_demand_technology_demand ON demand_technology (demand_id);
 
 CREATE INDEX idx_demand_technology_technology ON demand_technology (technology_id);
+
+CREATE TABLE admin_user (
+    id uuid DEFAULT uuidv7(),
+    name text NOT NULL,
+    email text UNIQUE NOT NULL CHECK (email LIKE '%@%'),
+    password_hash text NOT NULL,
+    assigned_role text NOT NULL,
+    is_active boolean NOT NULL DEFAULT TRUE,
+    is_featured boolean NOT NULL DEFAULT FALSE,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX idx_admin_user_email ON admin_user (email);
+
+CREATE TABLE audit_log (
+    id uuid DEFAULT uuidv7(),
+    actor_type text NOT NULL,
+    actor_id uuid,
+    action text NOT NULL,
+    resource_type text NOT NULL,
+    resource_id uuid,
+    metadata text NOT NULL DEFAULT '{}',
+    occurred_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX idx_audit_log_occurred_at ON audit_log (occurred_at DESC);
+
+CREATE INDEX idx_audit_log_actor ON audit_log (actor_type, actor_id);
+
+-- Fotos de perfil. Uma tabela por tipo de conta, para que apagar a conta
+-- apague a foto junto.
+CREATE TABLE IF NOT EXISTS startup_photo (
+    owner_id uuid PRIMARY KEY REFERENCES startup (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS company_photo (
+    owner_id uuid PRIMARY KEY REFERENCES company (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS admin_photo (
+    owner_id uuid PRIMARY KEY REFERENCES admin_user (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Capas de perfil (banner). Uma linha por conta: enviar outra substitui.
+CREATE TABLE IF NOT EXISTS startup_cover (
+    owner_id uuid PRIMARY KEY REFERENCES startup (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS company_cover (
+    owner_id uuid PRIMARY KEY REFERENCES company (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

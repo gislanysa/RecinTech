@@ -289,9 +289,9 @@ pub fn get(
 /// Convert the sql-generated DemandStatus enum to a valid [Status](#Status) type.
 fn status_from_enum(enum: sql.DemandStatus) -> Status {
   case enum {
-    sql.Open -> Open
-    sql.Closed -> Closed
-    sql.Canceled -> Canceled
+    sql.OpenDemand -> Open
+    sql.ClosedDemand -> Closed
+    sql.CanceledDemand -> Canceled
   }
 }
 
@@ -403,9 +403,9 @@ pub fn get_expertises(
 /// Convert a [Status](#Status) to its sql-generated counterpart.
 fn status_to_enum(status: Status) -> sql.DemandStatus {
   case status {
-    Open -> sql.Open
-    Closed -> sql.Closed
-    Canceled -> sql.Canceled
+    Open -> sql.OpenDemand
+    Closed -> sql.ClosedDemand
+    Canceled -> sql.CanceledDemand
   }
 }
 
@@ -1037,6 +1037,27 @@ pub fn get_applications(
   })
 }
 
+/// Fetch all applications submitted by a [Startup](startup.html#Startup).
+pub fn get_startup_applications(
+  database: pog.Connection,
+  from startup_id: uuid.Uuid,
+) -> Result(List(Application), DemandError) {
+  use returned <- result.map(
+    sql.get_startup_applications(database, startup_id)
+    |> result.map_error(DatabaseError),
+  )
+
+  list.map(returned.rows, fn(row) {
+    Application(
+      demand: row.demand_id,
+      startup: row.startup_id,
+      status: application_from_enum(row.application_status),
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    )
+  })
+}
+
 /// Get all available open [Demand](#Demand)s.
 ///
 /// ## Examples
@@ -1160,4 +1181,58 @@ pub fn update_budget(
     created_at: row.created_at,
     updated_at: row.updated_at,
   )
+}
+
+pub fn set_unlocked_full_list(
+  database: pog.Connection,
+  demand_id: uuid.Uuid,
+  unlocked: Bool,
+) -> Result(Bool, DemandError) {
+  let sql_query =
+    "UPDATE public.demand
+     SET unlocked_full_list = $2, updated_at = NOW()
+     WHERE id = $1::uuid
+     RETURNING unlocked_full_list;"
+
+  let row_decoder = decode.at([0], decode.bool)
+
+  use returned <- result.try(
+    pog.query(sql_query)
+    |> pog.parameter(pog.text(uuid.to_string(demand_id)))
+    |> pog.parameter(pog.bool(unlocked))
+    |> pog.returning(row_decoder)
+    |> pog.execute(database)
+    |> result.map_error(DatabaseError),
+  )
+
+  list.first(returned.rows)
+  |> result.replace_error(NotFound(demand_id))
+}
+
+pub fn list_unlocked_demand_ids(
+  database: pog.Connection,
+  company_id: uuid.Uuid,
+) -> Result(List(uuid.Uuid), DemandError) {
+  let sql_query =
+    "SELECT id
+     FROM public.demand
+     WHERE company_id = $1::uuid AND unlocked_full_list = TRUE;"
+
+  let row_decoder = {
+    use bit_array <- decode.field(0, decode.bit_array)
+    case uuid.from_bit_array(bit_array) {
+      Ok(id) -> decode.success(id)
+      Error(_) -> decode.failure(uuid.v7(), "uuid")
+    }
+  }
+
+  use returned <- result.map(
+    pog.query(sql_query)
+    |> pog.parameter(pog.text(uuid.to_string(company_id)))
+    |> pog.returning(row_decoder)
+    |> pog.execute(database)
+    |> result.map_error(DatabaseError),
+  )
+
+  returned.rows
 }

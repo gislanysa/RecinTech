@@ -1,3 +1,4 @@
+import { AvatarDePerfil } from '@/components/FotoDePerfil.tsx'
 import Logo from '@/components/Logo.tsx'
 import { CloseIcon, LogOutIcon, MenuIcon } from '@/components/icons.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
@@ -20,6 +21,20 @@ export type LayoutDashboardBaseProps = {
   redirecionarAposLogout?: string
 }
 
+/** Como cada tipo de conta aparece embaixo do nome, na sidebar. */
+const TIPO_DE_PERFIL = {
+  startup: 'Startup',
+  empresa: 'Empresa',
+  admin: 'Admin',
+} as const
+
+/** Rota da foto de cada tipo de conta. */
+const TIPO_DE_FOTO = {
+  startup: 'startup',
+  empresa: 'company',
+  admin: 'admin',
+} as const
+
 function classeDoItem(ativo: boolean): string {
   return [
     'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
@@ -33,8 +48,8 @@ function classeDoItem(ativo: boolean): string {
 function ConteudoDaSidebar({
   nomeUsuario,
   itensNavegacao,
-  idPrefixo,
-  redirecionarAposLogout = '/entrar',
+  idPrefixo = 'startup',
+  redirecionarAposLogout = '/',
   aoNavegar,
 }: {
   nomeUsuario: string
@@ -44,16 +59,19 @@ function ConteudoDaSidebar({
   aoNavegar?: () => void
 }) {
   const navigate = useNavigate()
-  const { logout: encerrarSessao } = useAuth()
+  const { conta, logout: encerrarSessao } = useAuth()
   const [saindo, setSaindo] = useState(false)
 
   async function handleSair() {
     if (saindo) return
     setSaindo(true)
+    // Sai da área protegida antes de encerrar a sessão. Na ordem contrária, a
+    // rota protegida percebe a saída primeiro e manda para "/entrar".
+    navigate(redirecionarAposLogout, { replace: true })
     try {
       await encerrarSessao()
-    } finally {
-      navigate(redirecionarAposLogout, { replace: true })
+    } catch {
+      // A conta já é limpa no AuthContext, mesmo se a API falhar.
     }
   }
 
@@ -63,12 +81,22 @@ function ConteudoDaSidebar({
     <div className="flex h-full flex-col">
       {/* Informações do perfil na sidebar */}
       <div className="border-b border-brand-100 px-5 py-5 pr-12 text-center">
+        {conta?.id && (
+          <div className="mb-3 flex justify-center">
+            <AvatarDePerfil tipo={TIPO_DE_FOTO[idPrefixo]} id={conta.id} nome={nomeUsuario} />
+          </div>
+        )}
         <p
           className="truncate font-display text-base font-semibold text-ink-900"
           title={nomeUsuario}
         >
           {nomeUsuario}
         </p>
+        {/* Diz em qual tipo de perfil a pessoa está logada. */}
+        <span className="mt-2 inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+          <span className="sr-only">Tipo de perfil: </span>
+          {TIPO_DE_PERFIL[idPrefixo]}
+        </span>
       </div>
 
       <nav aria-label="Navegação do painel" className="flex-1 overflow-y-auto px-3 py-3">

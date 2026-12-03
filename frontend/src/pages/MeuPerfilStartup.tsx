@@ -1,3 +1,4 @@
+import { CartaoFotoDePerfil } from '@/components/FotoDePerfil.tsx'
 import Botao from '@/components/Botao.tsx'
 import ModalEditarTagsStartup from '@/components/dashboard-startup/ModalEditarTagsStartup.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
@@ -210,6 +211,8 @@ export default function MeuPerfilStartup() {
         </div>
       </header>
 
+      <CartaoFotoDePerfil tipo="startup" id={dadosStartup.id} nome={dadosStartup.name} />
+
       {mensagemSucesso && (
         <div className="flex items-center gap-2 rounded-xl border border-accent-300 bg-accent-100 p-4 text-sm font-medium text-ink-900">
           <CheckIcon className="size-5 text-accent-700" />
@@ -220,7 +223,7 @@ export default function MeuPerfilStartup() {
       <section id="cadastro" className="rounded-card bg-surface p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-lg font-semibold text-ink-900">Dados do cadastro</h2>
-          <Botao onClick={abrirEdicao}>
+          <Botao variante="secundario" onClick={abrirEdicao}>
             Editar perfil
           </Botao>
         </div>
@@ -249,7 +252,7 @@ export default function MeuPerfilStartup() {
               São estas marcações que fazem sua startup aparecer nas buscas das empresas.
             </p>
           </div>
-          <Botao onClick={() => setModalTagsAberto(true)} aria-label="Editar áreas, serviços e tecnologias">
+          <Botao variante="secundario" onClick={() => setModalTagsAberto(true)} aria-label="Editar áreas, serviços e tecnologias">
             Editar
           </Botao>
         </div>
@@ -276,7 +279,7 @@ export default function MeuPerfilStartup() {
             </p>
           </div>
           {!editandoCanvas && (
-            <Botao
+            <Botao variante="secundario"
               onClick={() => setEditandoCanvas(true)}
               aria-label={temConteudo(canvas) ? 'Editar canvas' : 'Preencher canvas'}
             >
@@ -319,7 +322,7 @@ export default function MeuPerfilStartup() {
                 type="button"
                 disabled={salvandoCanvas}
                 onClick={handleCancelarCanvas}
-                className="rounded-xl border border-brand-200 px-4 py-2 text-sm font-medium text-ink-700 hover:bg-brand-50 disabled:opacity-50"
+                className="btn btn-secundario"
               >
                 Cancelar
               </button>
@@ -409,7 +412,8 @@ export default function MeuPerfilStartup() {
                 required
                 value={estagio}
                 onChange={(v) => setEstagio(v as 'traction' | 'scaling')}
-                opcoes={['Tração (validação e primeiros clientes)', 'Escala (crescimento acelerado)']}
+                opcoes={['Tração', 'Escala']}
+                descricoes={['Validação e primeiros clientes', 'Crescimento acelerado']}
                 valores={['traction', 'scaling']}
               />
 
@@ -460,7 +464,7 @@ export default function MeuPerfilStartup() {
                   type="button"
                   onClick={() => setModalAberto(false)}
                   disabled={salvando}
-                  className="rounded-xl border border-brand-200 px-4 py-2 text-sm font-medium text-ink-700 hover:bg-brand-50"
+                  className="btn btn-secundario"
                 >
                   Cancelar
                 </button>

@@ -8,6 +8,7 @@ import {
 } from '@/components/icons.tsx'
 import {
   calcularMetricasGlobais,
+  carregarMetricasAdminAPI,
   obterEmpresasAdmin,
   obterStartupsAdmin,
   type EmpresaAdmin,
@@ -30,6 +31,18 @@ export default function DashboardAdmin() {
   const [demandas, setDemandas] = useState(() => obterDemandasReais())
 
   useEffect(() => {
+    let ativo = true
+    carregarMetricasAdminAPI()
+      .then((res) => {
+        if (!ativo) return
+        setMetricas(res.metricas)
+        setStartups(res.startups.slice(0, 4))
+        setEmpresas(res.empresas.slice(0, 4))
+      })
+      .catch(() => {
+        // Mantém estado local
+      })
+
     function atualizar() {
       setMetricas(calcularMetricasGlobais())
       setEmpresas(obterEmpresasAdmin().slice(0, 4))
@@ -37,7 +50,10 @@ export default function DashboardAdmin() {
       setDemandas(obterDemandasReais())
     }
     window.addEventListener('storage', atualizar)
-    return () => window.removeEventListener('storage', atualizar)
+    return () => {
+      ativo = false
+      window.removeEventListener('storage', atualizar)
+    }
   }, [])
 
   const totalDemandas = demandas.length

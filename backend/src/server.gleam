@@ -8,6 +8,8 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import mist
 import pog
+import server/admin
+import server/email
 import server/web
 import wisp.{type Request, type Response}
 import wisp/wisp_mist
@@ -30,6 +32,20 @@ pub fn main() -> Nil {
 
   // start supervision tree
   let assert Ok(_) = start_supervision_tree(handler, pog_config, secret_key)
+
+  // register a default admin only when credentials are provided via env
+  case envoy.get("ADMIN_EMAIL"), envoy.get("ADMIN_PASSWORD") {
+    Ok(raw_email), Ok(password) if password != "" ->
+      case email.parse(raw_email) {
+        Ok(parsed_email) -> {
+          let assert Ok(_) =
+            admin.seed(context.database, parsed_email, password)
+          Nil
+        }
+        Error(_) -> Nil
+      }
+    _, _ -> Nil
+  }
   process.sleep_forever()
 }
 

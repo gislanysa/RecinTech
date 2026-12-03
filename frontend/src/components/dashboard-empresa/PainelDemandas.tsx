@@ -241,37 +241,38 @@ export default function PainelDemandas({
                 ].join(' ')}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-brand-700">
                       {demanda.segmento}
                     </span>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-medium ${statusInfo.classe}`}>
-                        {statusInfo.texto}
-                      </span>
+                    <span className={`text-xs font-medium ${statusInfo.classe}`}>
+                      {statusInfo.texto}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setDemandaCandidaturas(demanda)
+                      }}
+                      className="btn btn-secundario btn-sm"
+                    >
+                      Candidaturas
+                    </button>
+                    {onEditarDemanda && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation()
-                          setDemandaCandidaturas(demanda)
+                          onEditarDemanda(demanda)
                         }}
-                        className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-200 transition-all hover:bg-brand-100 hover:text-brand-900"
+                        className="btn btn-primario btn-sm"
                       >
-                        Candidaturas
+                        Editar
                       </button>
-                      {onEditarDemanda && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onEditarDemanda(demanda)
-                          }}
-                          className="rounded-full bg-brand-100 px-3 py-1 text-xs font-medium text-ink-900 ring-1 ring-brand-200 shadow-[0_0_8px_rgb(0_0_0/0.05)] transition-all duration-300 hover:bg-brand-600 hover:text-white hover:ring-brand-600 active:bg-brand-600 active:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
-                        >
-                          Editar
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
 
                   <h3 className="mt-3 font-display text-base font-bold text-ink-900 group-hover:text-brand-700">

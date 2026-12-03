@@ -344,7 +344,7 @@ SELECT
 FROM
     demand
 WHERE
-    demand.demand_status = 'open'
+    demand.demand_status = 'open_demand'
 ORDER BY
     demand.id DESC
 LIMIT
@@ -595,6 +595,48 @@ FROM
     demand
 WHERE
     demand.id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(arg_1)))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+pub fn get_startup_applications(
+  db: pog.Connection,
+  arg_1: Uuid,
+) -> Result(pog.Returned(GetApplicationsRow), pog.QueryError) {
+  let decoder = {
+    use demand_id <- decode.field(0, uuid_decoder())
+    use startup_id <- decode.field(1, uuid_decoder())
+    use application_status <- decode.field(
+      2,
+      demand_application_status_decoder(),
+    )
+    use created_at <- decode.field(3, pog.timestamp_decoder())
+    use updated_at <- decode.field(4, pog.timestamp_decoder())
+    decode.success(GetApplicationsRow(
+      demand_id:,
+      startup_id:,
+      application_status:,
+      created_at:,
+      updated_at:,
+    ))
+  }
+
+  "-- get all applications submitted by a startup
+SELECT
+    application.demand_id,
+    application.startup_id,
+    application.application_status,
+    application.created_at,
+    application.updated_at
+FROM
+    demand_application AS application
+WHERE
+    startup_id = $1
+ORDER BY
+    application.updated_at DESC;
 "
   |> pog.query
   |> pog.parameter(pog.text(uuid.to_string(arg_1)))
@@ -1476,26 +1518,26 @@ fn demand_application_status_decoder() -> decode.Decoder(
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type DemandStatus {
-  Canceled
-  Closed
-  Open
+  CanceledDemand
+  ClosedDemand
+  OpenDemand
 }
 
 fn demand_status_decoder() -> decode.Decoder(DemandStatus) {
   use demand_status <- decode.then(decode.string)
   case demand_status {
-    "canceled" -> decode.success(Canceled)
-    "closed" -> decode.success(Closed)
-    "open" -> decode.success(Open)
-    _ -> decode.failure(Canceled, "DemandStatus")
+    "canceled_demand" -> decode.success(CanceledDemand)
+    "closed_demand" -> decode.success(ClosedDemand)
+    "open_demand" -> decode.success(OpenDemand)
+    _ -> decode.failure(CanceledDemand, "DemandStatus")
   }
 }
 
 fn demand_status_encoder(demand_status) -> pog.Value {
   case demand_status {
-    Canceled -> "canceled"
-    Closed -> "closed"
-    Open -> "open"
+    CanceledDemand -> "canceled_demand"
+    ClosedDemand -> "closed_demand"
+    OpenDemand -> "open_demand"
   }
   |> pog.text
 }

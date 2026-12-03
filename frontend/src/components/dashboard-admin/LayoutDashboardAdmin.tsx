@@ -23,7 +23,7 @@ export default function LayoutDashboardAdmin() {
       nomeUsuario="Administrador"
       itensNavegacao={ITENS_ADMIN}
       idPrefixo="admin"
-      redirecionarAposLogout="/entrar"
+      redirecionarAposLogout="/"
     />
   )
 }

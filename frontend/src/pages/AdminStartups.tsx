@@ -1,7 +1,9 @@
-import { SearchIcon, SparklesIcon } from '@/components/icons.tsx'
+import { SearchIcon } from '@/components/icons.tsx'
 import {
+  alternarDestaqueStartupAPI,
+  alternarStatusStartupAPI,
+  carregarStartupsAdminAPI,
   obterStartupsAdmin,
-  salvarStatusStartupAdmin,
   type StartupAdmin,
 } from '@/lib/admin.ts'
 import { useEffect, useMemo, useState } from 'react'
@@ -15,25 +17,34 @@ export default function AdminStartups() {
   const [notificacao, setNotificacao] = useState('')
 
   useEffect(() => {
+    let ativo = true
+    void carregarStartupsAdminAPI().then((lista) => {
+      if (ativo) setStartups(lista)
+    })
     function atualizar() {
       setStartups(obterStartupsAdmin())
     }
     window.addEventListener('storage', atualizar)
-    return () => window.removeEventListener('storage', atualizar)
+    return () => {
+      ativo = false
+      window.removeEventListener('storage', atualizar)
+    }
   }, [])
 
-  function handleToggleDestaque(startupId: string, destaqueAtual: boolean) {
-    const novoValor = !destaqueAtual
-    salvarStatusStartupAdmin(startupId, { emDestaque: novoValor })
-    setStartups(obterStartupsAdmin())
+  async function handleToggleDestaque(startupId: string, destaqueAtual: boolean) {
+    const novoValor = await alternarDestaqueStartupAPI(startupId, destaqueAtual)
+    setStartups((prev) =>
+      prev.map((s) => (s.id === startupId ? { ...s, emDestaque: novoValor } : s)),
+    )
     setNotificacao(`Destaque ${novoValor ? 'ativado' : 'removido'} com sucesso!`)
     setTimeout(() => setNotificacao(''), 3000)
   }
 
-  function handleToggleAtivo(startupId: string, ativoAtual: boolean) {
-    const novoValor = !ativoAtual
-    salvarStatusStartupAdmin(startupId, { is_active: novoValor })
-    setStartups(obterStartupsAdmin())
+  async function handleToggleAtivo(startupId: string, ativoAtual: boolean) {
+    const novoValor = await alternarStatusStartupAPI(startupId, ativoAtual)
+    setStartups((prev) =>
+      prev.map((s) => (s.id === startupId ? { ...s, is_active: novoValor } : s)),
+    )
     setNotificacao(`Status da startup alterado para ${novoValor ? 'Ativo' : 'Inativo'}.`)
     setTimeout(() => setNotificacao(''), 3000)
   }
@@ -104,7 +115,7 @@ export default function AdminStartups() {
           className="rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm text-ink-700 outline-none focus:ring-2 focus:ring-accent-500"
         >
           <option value="todos">Todos os planos</option>
-          <option value="destaque">Apenas Destaque (⭐⭐)</option>
+          <option value="destaque">Apenas Destaque</option>
         </select>
       </div>
 
@@ -171,7 +182,6 @@ export default function AdminStartups() {
                     <td className="px-4 py-3">
                       {emDestaque ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                          <SparklesIcon className="size-3 text-amber-600" />
                           Destaque
                         </span>
                       ) : (
@@ -197,18 +207,14 @@ export default function AdminStartups() {
                           type="button"
                           onClick={() => handleToggleDestaque(s.id, emDestaque)}
                           title={emDestaque ? 'Remover destaque' : 'Promover a destaque'}
-                          className="rounded-lg border border-brand-200 px-2 py-1 text-[11px] font-medium text-ink-700 hover:bg-brand-50"
+                          className="btn btn-secundario btn-sm"
                         >
                           {emDestaque ? 'Tirar Destaque' : 'Destacar'}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleToggleAtivo(s.id, ativo)}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-medium ${
-                            ativo
-                              ? 'border border-red-200 text-red-600 hover:bg-red-50'
-                              : 'border border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                          }`}
+                          className={ativo ? 'btn btn-perigo btn-sm' : 'btn btn-secundario btn-sm'}
                         >
                           {ativo ? 'Suspender' : 'Ativar'}
                         </button>

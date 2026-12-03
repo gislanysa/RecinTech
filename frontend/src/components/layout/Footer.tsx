@@ -11,16 +11,6 @@ const COLUNAS = [
     ],
   },
   {
-    titulo: 'Empresas',
-    links: [
-      { label: 'Criar conta', to: '/criar-conta' },
-      // Cadastrar necessidade é um modal dentro do dashboard, não tem página
-      // própria, então o link leva à tela onde a ação vive.
-      { label: 'Cadastrar necessidade', to: '/dashboard/empresa/demandas' },
-      { label: 'Painel da empresa', to: '/dashboard/empresa' },
-    ],
-  },
-  {
     titulo: 'Privacidade',
     links: [
       { label: 'Política de privacidade', to: '/privacidade' },
@@ -34,7 +24,7 @@ export default function Footer() {
   return (
     <footer className="bg-brand-950">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-        <div className="grid gap-10 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))]">
           <div>
             <Logo sobreEscuro />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-brand-200">

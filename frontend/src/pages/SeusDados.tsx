@@ -1,7 +1,12 @@
 import Botao from '@/components/Botao.tsx'
 import { AlertIcon, CheckIcon } from '@/components/icons.tsx'
 import PaginaLegal, { ListaLegal, SecaoLegal } from '@/components/layout/PaginaLegal.tsx'
-import { tipoDaConta, type ContaLogada } from '@/lib/api.ts'
+import {
+  excluirConta,
+  exportarDadosConta,
+  tipoDaConta,
+  type ContaLogada,
+} from '@/lib/api.ts'
 import {
   concederConsentimento,
   consultarConsentimento,
@@ -32,26 +37,59 @@ type Carga =
  * só o bloco de consentimento, que sem conta não tem o que mostrar.
  */
 export default function SeusDados() {
-  const { conta, estado: sessao } = useAuth()
+  const { conta, estado: sessao, logout } = useAuth()
+  const tipo = conta ? tipoDaConta(conta) : null
+  const [exportando, setExportando] = useState(false)
+  const [confirmandoExclusao, setConfirmandoExclusao] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+  const [avisoTitular, setAvisoTitular] = useState<string | null>(null)
+
+  async function handleExportarDados() {
+    if (!conta || (tipo !== 'startup' && tipo !== 'company') || exportando) return
+    setExportando(true)
+    setAvisoTitular(null)
+    try {
+      const dados = await exportarDadosConta(tipo, conta.id, conta)
+      const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `recintech-dados-${tipo}-${conta.id.slice(0, 8)}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+      setAvisoTitular('Seus dados foram exportados em JSON.')
+    } catch {
+      setAvisoTitular('Não foi possível exportar os dados agora.')
+    } finally {
+      setExportando(false)
+    }
+  }
+
+  async function handleExcluirConta() {
+    if (!conta || (tipo !== 'startup' && tipo !== 'company') || excluindo) return
+    setExcluindo(true)
+    setAvisoTitular(null)
+    try {
+      await excluirConta(tipo, conta.id)
+      await logout()
+    } catch {
+      setAvisoTitular(
+        'A exclusão automatizada ainda não foi habilitada no servidor; solicite pelo repositório oficial que atenderemos em até 15 dias.',
+      )
+      setConfirmandoExclusao(false)
+    } finally {
+      setExcluindo(false)
+    }
+  }
+
+  const blocoConsentimento = renderizarBlocoConsentimento(sessao, conta, tipo)
 
   return (
     <PaginaLegal
       titulo="Seus dados"
       resumo="Veja o que a plataforma guarda sobre você, controle seu consentimento e saiba como exercer os seus direitos."
     >
-      {sessao === 'autenticado' && conta ? (
-        <BlocoDeConsentimento conta={conta} />
-      ) : (
-        <SecaoLegal titulo="Consentimento">
-          <p>
-            Entre na sua conta para ver e alterar o seu consentimento. Sem sessão, não temos como
-            saber de quem são os dados.
-          </p>
-          <div className="mt-2">
-            <Botao to="/entrar">Entrar na minha conta</Botao>
-          </div>
-        </SecaoLegal>
-      )}
+      {blocoConsentimento}
 
       <SecaoLegal titulo="O que guardamos sobre você">
         <p>
@@ -82,10 +120,54 @@ export default function SeusDados() {
           ]}
         />
         <p>
-          A correção dos dados do cadastro já pode ser feita por você, em Meu perfil. A exportação
-          e a exclusão da conta ainda não existem como botão: peça pelo repositório do projeto e a
-          equipe atende manualmente.
+          A correção dos dados do cadastro já pode ser feita por você, em Meu perfil. Você também
+          pode exportar uma cópia dos seus dados em JSON ou solicitar o encerramento definitivo da
+          conta abaixo.
         </p>
+
+        {sessao === 'autenticado' && conta && (tipo === 'startup' || tipo === 'company') && (
+          <div className="mt-4 flex flex-col gap-3 rounded-card border border-brand-100 bg-surface p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Botao variante="secundario" disabled={exportando} onClick={() => void handleExportarDados()}>
+                {exportando ? 'Exportando…' : 'Exportar meus dados (JSON)'}
+              </Botao>
+
+              {!confirmandoExclusao ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmandoExclusao(true)}
+                  className="btn btn-perigo"
+                >
+                  Excluir minha conta
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={excluindo}
+                    onClick={() => void handleExcluirConta()}
+                    className="btn btn-perigo-cheio"
+                  >
+                    {excluindo ? 'Excluindo…' : 'Confirmar exclusão definitiva'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoExclusao(false)}
+                    className="btn btn-secundario"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {avisoTitular && (
+              <output className="block text-sm font-medium text-ink-700">
+                {avisoTitular}
+              </output>
+            )}
+          </div>
+        )}
       </SecaoLegal>
     </PaginaLegal>
   )
@@ -197,20 +279,54 @@ function BlocoDeConsentimento({ conta }: { conta: ContaLogada }) {
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Botao disabled={enviando} onClick={() => alternar(!concedido)}>
-          {enviando
-            ? 'Enviando…'
-            : concedido
-              ? 'Revogar meu consentimento'
-              : 'Autorizar o tratamento'}
+        <Botao disabled={enviando} onClick={() => void alternar(!concedido)}>
+          {obterRotuloBotaoConsentimento(enviando, concedido)}
         </Botao>
 
         {aviso && (
-          <p role="status" className="text-sm font-medium text-ink-700">
+          <output className="text-sm font-medium text-ink-700">
             {aviso}
-          </p>
+          </output>
         )}
       </div>
     </section>
   )
+}
+
+
+function renderizarBlocoConsentimento(
+  sessao: string,
+  conta: ContaLogada | null,
+  tipo: string | null,
+) {
+  if (sessao !== 'autenticado' || !conta) {
+    return (
+      <SecaoLegal titulo="Consentimento">
+        <p>
+          Entre na sua conta para ver e alterar o seu consentimento. Sem sessão, não temos como
+          saber de quem são os dados.
+        </p>
+        <div className="mt-2">
+          <Botao to="/entrar">Entrar na minha conta</Botao>
+        </div>
+      </SecaoLegal>
+    )
+  }
+  if (tipo === 'admin') {
+    return (
+      <SecaoLegal titulo="Consentimento">
+        <p>
+          Contas administrativas possuem acesso de governança e moderação e são gerenciadas na área
+          interna de administração.
+        </p>
+      </SecaoLegal>
+    )
+  }
+  return <BlocoDeConsentimento conta={conta} />
+}
+
+
+function obterRotuloBotaoConsentimento(enviando: boolean, concedido: boolean): string {
+  if (enviando) return 'Enviando…'
+  return concedido ? 'Revogar meu consentimento' : 'Autorizar o tratamento'
 }

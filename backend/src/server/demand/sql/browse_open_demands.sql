@@ -11,7 +11,7 @@ SELECT
 FROM
     demand
 WHERE
-    demand.demand_status = 'open'
+    demand.demand_status = 'open_demand'
 ORDER BY
     demand.id DESC
 LIMIT

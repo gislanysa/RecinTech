@@ -608,7 +608,7 @@ pub fn get_startup_segments_test() -> Nil {
   Nil
 }
 
-pub fn get_missing_startup_segments() -> Nil {
+pub fn get_missing_startup_segments_test() -> Nil {
   use context <- server_test.with_context()
 
   let missing_id = uuid.v7()

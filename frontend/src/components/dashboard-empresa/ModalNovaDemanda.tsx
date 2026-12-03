@@ -21,6 +21,8 @@ type ModalNovaDemandaProps = {
   demandaParaEditar?: Demanda | null
   aoFechar: () => void
   aoSalvar?: (demanda: Demanda) => void
+  aoEncerrar?: (demanda: Demanda) => Promise<void> | void
+  aoExcluir?: (demanda: Demanda) => Promise<void> | void
   /** Suporte para aoCriar legado */
   aoCriar?: (nova: Demanda) => void
 }
@@ -30,11 +32,15 @@ function FormularioDemanda({
   companyId,
   aoFechar,
   aoSalvar,
+  aoEncerrar,
+  aoExcluir,
 }: {
   demandaParaEditar?: Demanda | null
   companyId?: string
   aoFechar: () => void
   aoSalvar: (demanda: Demanda) => void
+  aoEncerrar?: (demanda: Demanda) => Promise<void> | void
+  aoExcluir?: (demanda: Demanda) => Promise<void> | void
 }) {
   const [listaSegmentos, setListaSegmentos] = useState<ItemCatalogo[]>([])
   const [listaServicos, setListaServicos] = useState<ItemCatalogo[]>([])
@@ -352,24 +358,55 @@ function FormularioDemanda({
           )}
         </div>
 
-        <div className="mt-8 flex items-center justify-end gap-3 border-t border-brand-100 pt-4">
-          <button
-            type="button"
-            onClick={aoFechar}
-            disabled={enviando}
-            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50"
-          >
-            Cancelar
-          </button>
-          <Botao type="submit" disabled={enviando}>
-            {enviando
-              ? isEdicao
-                ? 'Salvando alterações…'
-                : 'Cadastrando demanda…'
-              : isEdicao
-                ? 'Salvar alterações'
-                : 'Cadastrar demanda'}
-          </Botao>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-brand-100 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {isEdicao && demandaParaEditar && aoEncerrar && (demandaParaEditar.status === 'aberta' || demandaParaEditar.status === 'open') && (
+              <button
+                type="button"
+                disabled={enviando}
+                onClick={async () => {
+                  await aoEncerrar(demandaParaEditar)
+                  aoFechar()
+                }}
+                className="btn btn-secundario btn-sm"
+              >
+                Encerrar demanda
+              </button>
+            )}
+            {isEdicao && demandaParaEditar && aoExcluir && (
+              <button
+                type="button"
+                disabled={enviando}
+                onClick={async () => {
+                  await aoExcluir(demandaParaEditar)
+                  aoFechar()
+                }}
+                className="btn btn-perigo btn-sm"
+              >
+                Excluir demanda
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={aoFechar}
+              disabled={enviando}
+              className="btn btn-fantasma"
+            >
+              Cancelar
+            </button>
+            <Botao type="submit" disabled={enviando}>
+              {enviando
+                ? isEdicao
+                  ? 'Salvando alterações…'
+                  : 'Cadastrando demanda…'
+                : isEdicao
+                  ? 'Salvar alterações'
+                  : 'Cadastrar demanda'}
+            </Botao>
+          </div>
         </div>
       </form>
     </>
@@ -382,6 +419,8 @@ export default function ModalNovaDemanda({
   demandaParaEditar,
   aoFechar,
   aoSalvar,
+  aoEncerrar,
+  aoExcluir,
   aoCriar,
 }: ModalNovaDemandaProps) {
   useEffect(() => {
@@ -421,6 +460,8 @@ export default function ModalNovaDemanda({
           companyId={companyId}
           aoFechar={aoFechar}
           aoSalvar={handleSalvar}
+          aoEncerrar={aoEncerrar}
+          aoExcluir={aoExcluir}
         />
       </div>
     </div>

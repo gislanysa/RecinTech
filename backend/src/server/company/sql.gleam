@@ -203,7 +203,7 @@ LIMIT
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type GetCredentialsRow {
-  GetCredentialsRow(id: Uuid, password_hash: String)
+  GetCredentialsRow(id: Uuid, password_hash: String, is_active: Bool)
 }
 
 /// select company id and credentials
@@ -218,17 +218,19 @@ pub fn get_credentials(
   let decoder = {
     use id <- decode.field(0, uuid_decoder())
     use password_hash <- decode.field(1, decode.string)
-    decode.success(GetCredentialsRow(id:, password_hash:))
+    use is_active <- decode.field(2, decode.bool)
+    decode.success(GetCredentialsRow(id:, password_hash:, is_active:))
   }
 
   "-- select company id and credentials
 SELECT
-    i.id,
-    i.password_hash
+    company.id,
+    company.password_hash,
+    company.is_active
 FROM
-    public.company AS i
+    public.company
 WHERE
-    i.email = $1::text;
+    company.email = $1::text;
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))
@@ -711,18 +713,18 @@ fn connection_status_enum_decoder() -> decode.Decoder(ConnectionStatusEnum) {
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type DemandStatus {
-  Canceled
-  Closed
-  Open
+  CanceledDemand
+  ClosedDemand
+  OpenDemand
 }
 
 fn demand_status_decoder() -> decode.Decoder(DemandStatus) {
   use demand_status <- decode.then(decode.string)
   case demand_status {
-    "canceled" -> decode.success(Canceled)
-    "closed" -> decode.success(Closed)
-    "open" -> decode.success(Open)
-    _ -> decode.failure(Canceled, "DemandStatus")
+    "canceled_demand" -> decode.success(CanceledDemand)
+    "closed_demand" -> decode.success(ClosedDemand)
+    "open_demand" -> decode.success(OpenDemand)
+    _ -> decode.failure(CanceledDemand, "DemandStatus")
   }
 }
 

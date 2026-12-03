@@ -14,7 +14,7 @@ const PASSOS = [
   {
     icon: SearchIcon,
     titulo: '2. Apareça nas buscas',
-    texto: 'Seu perfil fica público e pesquisável — qualquer empresa encontra você sem precisar de login.',
+    texto: 'Seu perfil fica público e pesquisável: qualquer empresa encontra você sem precisar de login.',
   },
   {
     icon: LinkIcon,
@@ -52,7 +52,7 @@ const CHECKLIST = [
 const PERGUNTAS = [
   {
     pergunta: 'Preciso ter CNPJ pra me cadastrar?',
-    resposta: 'Sim. Hoje o cadastro exige um CNPJ válido (14 dígitos) — é um campo obrigatório no formulário.',
+    resposta: 'Sim. Hoje o cadastro exige um CNPJ válido (14 dígitos), é um campo obrigatório no formulário.',
   },
   {
     pergunta: 'O cadastro é pago?',
@@ -61,7 +61,7 @@ const PERGUNTAS = [
   {
     pergunta: 'Como funciona a recomendação pra empresas?',
     resposta:
-      'Quando uma empresa cadastra uma necessidade, comparamos com o que está no seu perfil — serviços, tecnologias e segmentos — e sua startup pode aparecer nas recomendações dela.',
+      'Quando uma empresa cadastra uma necessidade, comparamos com o que está no seu perfil (serviços, tecnologias e segmentos) e sua startup pode aparecer nas recomendações dela.',
   },
 ]
 

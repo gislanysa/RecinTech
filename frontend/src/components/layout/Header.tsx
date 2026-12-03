@@ -26,7 +26,12 @@ export default function Header({ overlay = false }: HeaderProps) {
   // a sessão.
   const { estado, tipoConta } = useAuth()
   const logado = estado === 'autenticado'
-  const rotaDoPainel = tipoConta === 'company' ? '/dashboard/empresa' : '/dashboard/startup'
+  const rotasPainel: Record<string, string> = {
+    admin: '/dashboard/admin',
+    company: '/dashboard/empresa',
+    startup: '/dashboard/startup',
+  }
+  const rotaDoPainel = (tipoConta && rotasPainel[tipoConta]) || '/dashboard/startup'
 
   useEffect(() => {
     if (!overlay) return
@@ -70,13 +75,13 @@ export default function Header({ overlay = false }: HeaderProps) {
 
         <div className="ml-auto flex items-center gap-3">
           {logado ? (
-            <Botao to={rotaDoPainel}>Meu painel</Botao>
+            <Botao variante="secundario" to={rotaDoPainel}>Meu painel</Botao>
           ) : (
             <>
               {/* O span existe só para esconder o "Acessar" no mobile sem brigar
                   com o display do próprio botão. */}
               <span className="hidden sm:block">
-                <Botao to="/entrar">Acessar</Botao>
+                <Botao variante="secundario" to="/entrar">Acessar</Botao>
               </span>
               <Botao to="/criar-conta">Criar conta</Botao>
             </>

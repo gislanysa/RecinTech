@@ -10,7 +10,7 @@ export function calcularTempoAtuacao(dataCriacao?: string | null): string {
 
   try {
     const criacao = new Date(dataCriacao)
-    if (isNaN(criacao.getTime())) {
+    if (Number.isNaN(criacao.getTime())) {
       return 'Tempo na plataforma não informado'
     }
     const agora = new Date()
@@ -54,3 +54,13 @@ export function formatarPorteEmpresa(porte?: string | null): string {
   return ROTULOS_PORTE[porte.toLowerCase()] || porte
 }
 
+export function normalizarUrlSite(website?: string): string {
+  if (!website) return ''
+  return website.startsWith('http') ? website : `https://${website}`
+}
+
+export function traduzirEstagioStartup(stage?: string): string {
+  if (stage === 'scaling') return 'Escala'
+  if (stage === 'traction') return 'Tração'
+  return stage ?? ''
+}

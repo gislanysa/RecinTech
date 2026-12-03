@@ -78,6 +78,15 @@ export default function ModalCandidaturasDemanda({
     }
   }, [aberto, demanda?.id])
 
+  useEffect(() => {
+    if (!aberto) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') aoFechar()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [aberto, aoFechar])
+
   if (!aberto || !demanda) return null
 
   async function handleResponder(startupId: string, status: 'accepted' | 'declined') {
@@ -96,23 +105,23 @@ export default function ModalCandidaturasDemanda({
     }
   }
 
-  function badgeStatus(status: CandidaturaDemanda['status']) {
+  function textoStatus(status: CandidaturaDemanda['status']) {
     switch (status) {
       case 'accepted':
         return {
-          texto: 'Proposta Aceita',
-          classe: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+          texto: 'Proposta aceita',
+          classe: 'text-emerald-700',
         }
       case 'declined':
         return {
-          texto: 'Proposta Recusada',
-          classe: 'bg-rose-50 text-rose-700 ring-rose-200',
+          texto: 'Proposta recusada',
+          classe: 'text-rose-700',
         }
       case 'pending':
       default:
         return {
-          texto: 'Aguardando Avaliação',
-          classe: 'bg-amber-50 text-amber-700 ring-amber-200',
+          texto: 'Aguardando avaliação',
+          classe: 'text-amber-700',
         }
     }
   }
@@ -193,7 +202,7 @@ export default function ModalCandidaturasDemanda({
           {!carregando && !erro && candidaturas.length > 0 && (
             <ul className="flex flex-col gap-3">
               {candidaturas.map((c) => {
-                const statusInfo = badgeStatus(c.status)
+                const statusInfo = textoStatus(c.status)
                 const ocupado = !!respondendo[c.startup]
 
                 return (
@@ -202,14 +211,12 @@ export default function ModalCandidaturasDemanda({
                     className="flex flex-col gap-3 rounded-xl border border-brand-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-baseline gap-2">
                         <h4 className="font-display text-base font-bold text-ink-900">
                           {c.startup_nome}
                         </h4>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${statusInfo.classe}`}
-                        >
-                          {statusInfo.texto}
+                        <span className={`text-xs font-medium ${statusInfo.classe}`}>
+                          · {statusInfo.texto}
                         </span>
                       </div>
                       {c.startup_cidade && c.startup_estado && (
@@ -220,9 +227,9 @@ export default function ModalCandidaturasDemanda({
 
                       {/* Bloco de Negociação de Valor (Proposta / Contraproposta) */}
                       {c.tipo_proposta === 'contraproposta' && c.valor_proposto ? (
-                        <div className="mt-2 rounded-lg border border-accent-200 bg-accent-50/60 p-2 text-xs">
-                          <p className="font-bold text-accent-800">
-                            🔄 Contraproposta da startup: {formatarMoeda(c.valor_proposto)}
+                        <div className="mt-2 text-xs">
+                          <p className="font-semibold text-accent-800">
+                            Contraproposta da startup: {formatarMoeda(c.valor_proposto)}
                           </p>
                           {demanda.orcamento && (
                             <p className="mt-0.5 text-[11px] text-ink-500">
@@ -236,11 +243,9 @@ export default function ModalCandidaturasDemanda({
                           )}
                         </div>
                       ) : (
-                        <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-2 text-xs text-emerald-800">
-                          <p className="font-bold">
-                            ✓ Aceitou o valor proposto pela empresa ({formatarMoeda(c.valor_proposto || demanda.orcamento)})
-                          </p>
-                        </div>
+                        <p className="mt-2 text-xs font-medium text-emerald-700">
+                          Aceitou o valor proposto pela empresa ({formatarMoeda(c.valor_proposto || demanda.orcamento)})
+                        </p>
                       )}
 
                       {c.startup_descricao && (
@@ -258,7 +263,7 @@ export default function ModalCandidaturasDemanda({
                         type="button"
                         disabled={ocupado || c.status === 'accepted'}
                         onClick={() => handleResponder(c.startup, 'accepted')}
-                        className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="btn btn-sucesso btn-sm"
                       >
                         <CheckIcon className="size-3.5" />
                         Aceitar Proposta
@@ -267,7 +272,7 @@ export default function ModalCandidaturasDemanda({
                         type="button"
                         disabled={ocupado || c.status === 'declined'}
                         onClick={() => handleResponder(c.startup, 'declined')}
-                        className="rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-all hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="btn btn-perigo btn-sm"
                       >
                         Recusar
                       </button>
@@ -283,7 +288,7 @@ export default function ModalCandidaturasDemanda({
           <button
             type="button"
             onClick={aoFechar}
-            className="rounded-xl px-4 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50"
+            className="btn btn-fantasma"
           >
             Fechar
           </button>

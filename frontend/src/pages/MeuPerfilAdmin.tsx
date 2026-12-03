@@ -1,13 +1,14 @@
+import { CartaoFotoDePerfil } from '@/components/FotoDePerfil.tsx'
 import Botao from '@/components/Botao.tsx'
 import { Campo } from '@/components/forms/Campo.tsx'
 import { CheckIcon, CloseIcon } from '@/components/icons.tsx'
 import { useAuth } from '@/contexts/useAuth.ts'
 import {
-  atualizarAdmin,
+  atualizarAdminAPI,
   type Admin,
 } from '@/lib/admin.ts'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 
 function formatarData(iso?: string): string {
@@ -31,6 +32,15 @@ export default function MeuPerfilAdmin() {
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
 
+  useEffect(() => {
+    if (!modalAberto) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalAberto(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modalAberto])
+
   function abrirEdicao() {
     setNome(dadosAdmin.name)
     setCargo(dadosAdmin.cargo || '')
@@ -38,7 +48,7 @@ export default function MeuPerfilAdmin() {
     setModalAberto(true)
   }
 
-  function handleSalvar(e: React.FormEvent) {
+  async function handleSalvar(e: React.FormEvent) {
     e.preventDefault()
     if (!nome.trim()) {
       setErro('O nome do administrador é obrigatório.')
@@ -46,7 +56,7 @@ export default function MeuPerfilAdmin() {
     }
 
     try {
-      const atualizado = atualizarAdmin(dadosAdmin.id, {
+      const atualizado = await atualizarAdminAPI(dadosAdmin.id, {
         name: nome.trim(),
         cargo: cargo.trim(),
       })
@@ -73,6 +83,10 @@ export default function MeuPerfilAdmin() {
         </p>
       </header>
 
+      {dadosAdmin && (
+        <CartaoFotoDePerfil tipo="admin" id={dadosAdmin.id} nome={dadosAdmin.name} />
+      )}
+
       {sucesso && (
         <div className="flex items-center gap-2 rounded-xl border border-accent-300 bg-accent-100 p-4 text-sm font-medium text-ink-900">
           <CheckIcon className="size-5 text-accent-700" />
@@ -88,7 +102,7 @@ export default function MeuPerfilAdmin() {
               Acesso total às rotas de governança, moderação de empresas e startups
             </p>
           </div>
-          <Botao onClick={abrirEdicao}>Editar perfil</Botao>
+          <Botao variante="secundario" onClick={abrirEdicao}>Editar perfil</Botao>
         </div>
 
         <dl className="mt-6 grid gap-6 sm:grid-cols-2">
@@ -173,7 +187,7 @@ export default function MeuPerfilAdmin() {
                 <button
                   type="button"
                   onClick={() => setModalAberto(false)}
-                  className="rounded-xl border border-brand-200 px-4 py-2 text-sm font-medium text-ink-700 hover:bg-brand-50"
+                  className="btn btn-secundario"
                 >
                   Cancelar
                 </button>

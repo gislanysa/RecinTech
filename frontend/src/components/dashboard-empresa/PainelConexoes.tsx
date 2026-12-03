@@ -1,3 +1,4 @@
+import { AvatarDePerfil } from '@/components/FotoDePerfil.tsx'
 import Botao from '@/components/Botao.tsx'
 import type { ConviteReuniao } from '@/lib/demandas.ts'
 
@@ -5,6 +6,7 @@ type PainelConexoesProps = {
   convites: ConviteReuniao[]
   carregando: boolean
   onExplorarRecomendacoes: () => void
+  onRemoverConvite?: (convite: ConviteReuniao) => void
 }
 
 function badgeStatusConvite(status: ConviteReuniao['status']) {
@@ -31,6 +33,7 @@ export default function PainelConexoes({
   convites,
   carregando,
   onExplorarRecomendacoes,
+  onRemoverConvite,
 }: PainelConexoesProps) {
   return (
     <section aria-labelledby="titulo-conexoes" className="flex flex-col gap-6">
@@ -96,6 +99,9 @@ export default function PainelConexoes({
               >
                 <div>
                   <div className="flex items-center gap-2.5">
+                    {convite.startup_id && (
+                      <AvatarDePerfil tipo="startup" id={convite.startup_id} nome={convite.startup_nome} className="size-10 text-sm" />
+                    )}
                     <h3 className="font-display text-base font-bold text-ink-900">
                       {convite.startup_nome}
                     </h3>
@@ -120,8 +126,17 @@ export default function PainelConexoes({
                   )}
                 </div>
 
-                <div className="shrink-0 text-right text-xs text-ink-500">
+                <div className="flex shrink-0 flex-col items-start gap-2 text-right text-xs text-ink-500 sm:items-end">
                   <span>Enviado em {dataFormatada}</span>
+                  {onRemoverConvite && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoverConvite(convite)}
+                      className="text-xs font-medium text-ink-500 underline-offset-2 hover:text-red-700 hover:underline"
+                    >
+                      Remover conexão
+                    </button>
+                  )}
                 </div>
               </div>
             )

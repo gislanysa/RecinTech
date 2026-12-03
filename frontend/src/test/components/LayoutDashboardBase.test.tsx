@@ -46,12 +46,12 @@ describe('LayoutDashboardBase component', () => {
     )
   }
 
-  it('deve renderizar o nome do usuário e itens de navegação, sem subtítulo ou badge de perfil', () => {
+  it('deve renderizar o nome do usuário e itens de navegação, com a etiqueta do tipo de perfil', () => {
     renderLayout()
 
     expect(screen.getAllByText('Empresa Solar PE')[0]).toBeInTheDocument()
     expect(screen.queryByText('Conta empresarial')).not.toBeInTheDocument()
-    expect(screen.queryByText('Empresa')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Empresa')[0]).toBeInTheDocument()
     expect(screen.getAllByText('Início')[0]).toBeInTheDocument()
     expect(screen.getAllByText('Demandas')[0]).toBeInTheDocument()
     expect(screen.getByText('Conteúdo da Página')).toBeInTheDocument()

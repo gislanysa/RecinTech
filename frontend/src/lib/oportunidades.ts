@@ -1,4 +1,5 @@
 import {
+  api,
   listarConexoesStartup,
   responderConexaoStartup,
   type ConexaoBackend,
@@ -9,6 +10,7 @@ import { carregarTagsDaStartup } from '@/lib/startups.ts'
 
 export type Oportunidade = {
   id: string
+  company_id?: string
   empresa: string
   demanda: string
   /** 0–100. Valor calculado com base na similaridade entre a startup e a demanda. */
@@ -49,6 +51,117 @@ function normalizarStatusBackend(status: ConexaoBackend['status']): StatusConexa
   }
 }
 
+function adicionarIdsDeCandidaturas(ids: Set<string>, startupId: string): void {
+  const raw = localStorage.getItem(`recintech:candidaturas_startup:${startupId}`)
+  const parsed = raw ? JSON.parse(raw) : []
+  if (!Array.isArray(parsed)) return
+  for (const id of parsed) {
+    if (typeof id === 'string') ids.add(id)
+  }
+}
+
+function adicionarIdsDePropostas(ids: Set<string>, startupId: string): void {
+  const rawProps = localStorage.getItem('recintech:propostas_candidaturas')
+  const propsObj = rawProps ? JSON.parse(rawProps) : {}
+  if (!propsObj || typeof propsObj !== 'object') return
+  const sufixo = `-${startupId}`
+  for (const chave of Object.keys(propsObj)) {
+    if (chave.endsWith(sufixo)) {
+      ids.add(chave.slice(0, chave.length - sufixo.length))
+    }
+  }
+}
+
+function obterIdsCandidatadosLocais(startupId: string): Set<string> {
+  const ids = new Set<string>()
+  if (typeof window === 'undefined') return ids
+  try {
+    adicionarIdsDeCandidaturas(ids, startupId)
+    adicionarIdsDePropostas(ids, startupId)
+  } catch {
+    // Silencioso
+  }
+  return ids
+}
+
+async function resolverNomeEmpresaConexao(
+  companyId: string,
+  nomeInline: string | undefined,
+  cacheEmpresas: Map<string, string>,
+): Promise<string | undefined> {
+  const existente = nomeInline?.trim() || cacheEmpresas.get(companyId)
+  if (existente) return existente
+  try {
+    const resp = await api.get<{ name?: string }>(`/company/${companyId}`)
+    const nome = resp?.data?.name?.trim()
+    if (nome) cacheEmpresas.set(companyId, nome)
+    return nome
+  } catch {
+    return undefined
+  }
+}
+
+async function resolverTituloDemandaConexao(
+  companyId: string,
+  tituloInline: string | undefined,
+  idsCandidatados: Set<string>,
+  cacheDemandasEmpresa: Map<string, Array<{ id: string; title?: string; titulo?: string }>>,
+): Promise<string | undefined> {
+  if (tituloInline) return tituloInline
+  try {
+    let demandasEmpresa = cacheDemandasEmpresa.get(companyId)
+    if (!demandasEmpresa) {
+      const respDemandas = await api.get<Array<{ id: string; title?: string; titulo?: string }>>(
+        `/company/${companyId}/demand`,
+        { params: { limit: 20, offset: 0 } },
+      )
+      demandasEmpresa = Array.isArray(respDemandas?.data) ? respDemandas.data : []
+      cacheDemandasEmpresa.set(companyId, demandasEmpresa)
+    }
+    const candidata = demandasEmpresa.find((d) => idsCandidatados.has(d.id))
+    const alvo = candidata ?? (demandasEmpresa.length === 1 ? demandasEmpresa[0] : undefined)
+    return alvo?.title ?? alvo?.titulo
+  } catch {
+    return undefined
+  }
+}
+
+async function mapearConexaoStartup(
+  c: ConexaoBackend,
+  idsCandidatados: Set<string>,
+  cacheEmpresas: Map<string, string>,
+  cacheDemandasEmpresa: Map<string, Array<{ id: string; title?: string; titulo?: string }>>,
+): Promise<Conexao> {
+  const cAny = c as ConexaoBackend & { company_name?: string; message?: string; demand_title?: string }
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(c.company)
+
+  const nomeEmpresa = isUuid
+    ? await resolverNomeEmpresaConexao(c.company, cAny.company_name, cacheEmpresas)
+    : cAny.company_name?.trim()
+
+  const tituloInline = cAny.demand_title?.trim() || cAny.message?.trim()
+  const tituloDemanda = isUuid
+    ? await resolverTituloDemandaConexao(c.company, tituloInline, idsCandidatados, cacheDemandasEmpresa)
+    : tituloInline
+
+  return {
+    id: `${c.company}-${c.startup}`,
+    company_id: c.company,
+    startup_id: c.startup,
+    oportunidade: {
+      id: `demanda-${c.company}`,
+      empresa: nomeEmpresa || 'Empresa Parceira',
+      demanda: tituloDemanda || 'Conexão e parceria com a empresa.',
+      compatibilidade: 100,
+      tecnologias: [],
+    },
+    iniciado_por: 'company',
+    status: normalizarStatusBackend(c.status),
+    created_at: c.created_at,
+    respondido_em: c.updated_at !== c.created_at ? c.updated_at : undefined,
+  }
+}
+
 /**
  * GET /api/startup/:id/connection
  *
@@ -58,35 +171,23 @@ export async function listarConexoes(startupId?: string): Promise<{
   conexoes: Conexao[]
   origem: OrigemDosDados
 }> {
-  if (startupId) {
-    try {
-      const dados = await listarConexoesStartup(startupId)
-      if (Array.isArray(dados)) {
-        const conexoesReais: Conexao[] = dados.map((c) => ({
-          id: `${c.company}-${c.startup}`,
-          company_id: c.company,
-          startup_id: c.startup,
-          oportunidade: {
-            id: `demanda-${c.company}`,
-            empresa: 'Empresa Parceira',
-            demanda: 'Solicitação de conexão e parceria com a sua startup.',
-            compatibilidade: 100,
-            tecnologias: [],
-          },
-          iniciado_por: 'company',
-          status: normalizarStatusBackend(c.status),
-          created_at: c.created_at,
-          respondido_em: c.updated_at !== c.created_at ? c.updated_at : undefined,
-        }))
-        return { conexoes: conexoesReais, origem: 'api' }
-      }
-    } catch {
-      // Retorna lista vazia em caso de falha no endpoint
-      return { conexoes: [], origem: 'api' }
-    }
-  }
+  if (!startupId) return { conexoes: [], origem: 'api' }
 
-  return { conexoes: [], origem: 'api' }
+  try {
+    const dados = await listarConexoesStartup(startupId)
+    if (!Array.isArray(dados)) return { conexoes: [], origem: 'api' }
+
+    const cacheEmpresas = new Map<string, string>()
+    const cacheDemandasEmpresa = new Map<string, Array<{ id: string; title?: string; titulo?: string }>>()
+    const idsCandidatados = obterIdsCandidatadosLocais(startupId)
+
+    const conexoesReais = await Promise.all(
+      dados.map((c) => mapearConexaoStartup(c, idsCandidatados, cacheEmpresas, cacheDemandasEmpresa)),
+    )
+    return { conexoes: conexoesReais, origem: 'api' }
+  } catch {
+    return { conexoes: [], origem: 'api' }
+  }
 }
 
 /**
@@ -198,6 +299,50 @@ export async function listarOportunidades(
   oportunidades: Oportunidade[]
   origem: OrigemDosDados
 }> {
+  if (startupId && tagsInformadas === undefined) {
+    try {
+      const [{ data }, demandas] = await Promise.all([
+        api.get<
+          Array<{
+            id: string
+            company_id: string
+            company_name?: string
+            title?: string
+            description?: string
+            budget?: number | null
+            score: number
+          }>
+        >(`/startup/${startupId}/recommendations`),
+        buscarDemandasDisponiveis().catch(() => []),
+      ])
+
+      if (Array.isArray(data) && data.length > 0) {
+        const porId = new Map(demandas.map((d) => [d.id, d]))
+        const oportunidades: Oportunidade[] = data
+          .filter((rec) => !inscritas.has(rec.id))
+          .map((rec) => {
+            const dem = porId.get(rec.id)
+            return {
+              id: rec.id,
+              company_id: rec.company_id,
+              empresa: rec.company_name || dem?.empresa_nome || 'Empresa Parceira',
+              demanda: rec.description || rec.title || dem?.descricao || dem?.titulo || '',
+              compatibilidade: typeof rec.score === 'number' ? rec.score : 0,
+              tecnologias: dem?.tecnologias ?? [],
+              segmento: dem?.segmento,
+              servicos: dem?.servicos,
+              orcamento: rec.budget ?? dem?.orcamento,
+            }
+          })
+          .sort((a, b) => b.compatibilidade - a.compatibilidade)
+
+        return { oportunidades, origem: 'api' }
+      }
+    } catch {
+      // Fallback para o cálculo local abaixo caso o endpoint falhe
+    }
+  }
+
   let tags: Tags | null = tagsInformadas ?? null
   if (!tags && startupId) {
     try {
@@ -219,6 +364,7 @@ export async function listarOportunidades(
     if (compatibilidade > 0) {
       recomendadas.push({
         id: dem.id,
+        company_id: dem.company_id,
         empresa: dem.empresa_nome || 'Empresa Parceira',
         demanda: dem.descricao || dem.titulo,
         compatibilidade,

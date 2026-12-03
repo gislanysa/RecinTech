@@ -7,11 +7,15 @@ import PainelPlano from '@/components/dashboard-startup/PainelPlano.tsx'
 import PainelSaudePerfil from '@/components/dashboard-startup/PainelSaudePerfil.tsx'
 import PainelVisibilidade from '@/components/dashboard-startup/PainelVisibilidade.tsx'
 import type { Startup } from '@/lib/api.ts'
-import { listarConexoes, type Conexao } from '@/lib/oportunidades.ts'
+import {
+  listarCandidaturasStartupAPI,
+  type CandidaturaStartupItem,
+} from '@/lib/demandas.ts'
+import { listarConexoes, type Conexao, type StatusConexao } from '@/lib/oportunidades.ts'
 import { ehPremium } from '@/lib/planos.ts'
 import type { Tags } from '@/lib/perfil.ts'
 import { carregarTagsDaStartup } from '@/lib/startups.ts'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 
 /**
@@ -24,6 +28,51 @@ import { useOutletContext } from 'react-router-dom'
  * precisam delas. As notificações saem dessas mesmas conexões, em vez de uma
  * fonte própria que não existe no backend.
  */
+function mapearStatusCandidatura(status: CandidaturaStartupItem['status']): StatusConexao {
+  switch (status) {
+    case 'accepted':
+      return 'aceito'
+    case 'declined':
+      return 'recusado'
+    default:
+      return 'pendente'
+  }
+}
+
+function consolidarInteracoes(
+  conexoes: Conexao[],
+  candidaturas: CandidaturaStartupItem[],
+): Conexao[] {
+  if (candidaturas.length === 0) return conexoes
+
+  const itensCandidaturas: Conexao[] = candidaturas.map((cand) => ({
+    id: `cand-${cand.demand}`,
+    startup_id: cand.startup,
+    oportunidade: {
+      id: cand.demand,
+      empresa: cand.company_name ?? 'Empresa Parceira',
+      demanda: cand.demand_title ?? 'Demanda',
+      compatibilidade: 100,
+      tecnologias: [],
+      orcamento: cand.budget,
+    },
+    iniciado_por: 'startup',
+    status: mapearStatusCandidatura(cand.status),
+    created_at: cand.created_at,
+    respondido_em: cand.updated_at !== cand.created_at ? cand.updated_at : undefined,
+  }))
+
+  const empresasComCandidatura = new Set(
+    candidaturas.map((c) => c.company_name).filter((n): n is string => Boolean(n)),
+  )
+
+  const conexoesDiretas = conexoes.filter(
+    (c) => !empresasComCandidatura.has(c.oportunidade.empresa),
+  )
+
+  return [...itensCandidaturas, ...conexoesDiretas]
+}
+
 export default function DashboardStartup() {
   const { conta } = useOutletContext<ContextoSessao>()
   const startup = conta as Startup
@@ -35,19 +84,29 @@ export default function DashboardStartup() {
     void carregarTagsDaStartup(startup.id).then(setTags)
   }, [startup.id])
 
+  const recarregarConexoes = useCallback(() => {
+    void Promise.all([
+      listarConexoes(startup.id).then((r) => r.conexoes).catch(() => [] as Conexao[]),
+      listarCandidaturasStartupAPI(startup.id).catch(() => [] as CandidaturaStartupItem[]),
+    ]).then(([listaConexoes, listaCandidaturas]) => {
+      setConexoes(consolidarInteracoes(listaConexoes, listaCandidaturas))
+    })
+  }, [startup.id])
+
   useEffect(() => {
     let ativo = true
-    listarConexoes(startup?.id)
-      .then(({ conexoes }) => {
-        if (ativo) setConexoes(conexoes)
-      })
-      .catch(() => {
-        if (ativo) setConexoes([])
-      })
+    void Promise.all([
+      listarConexoes(startup.id).then((r) => r.conexoes).catch(() => [] as Conexao[]),
+      listarCandidaturasStartupAPI(startup.id).catch(() => [] as CandidaturaStartupItem[]),
+    ]).then(([listaConexoes, listaCandidaturas]) => {
+      if (ativo) {
+        setConexoes(consolidarInteracoes(listaConexoes, listaCandidaturas))
+      }
+    })
     return () => {
       ativo = false
     }
-  }, [startup?.id])
+  }, [startup.id])
 
   return (
     <div className="flex flex-col gap-8">
@@ -65,7 +124,12 @@ export default function DashboardStartup() {
         <div className="flex min-w-0 flex-col gap-6">
           <PainelSaudePerfil startup={startup} tags={tags} />
           {/* Duas no dashboard; o resto fica na página de Oportunidades. */}
-          <PainelOportunidades limite={2} startupId={startup.id} tags={tags} />
+          <PainelOportunidades
+            limite={2}
+            startupId={startup.id}
+            tags={tags}
+            onAtualizarConexoes={recarregarConexoes}
+          />
           {/* Gráficos Visuais da Startup (Demandas por Segmento e Proporção de Propostas Aceitas) */}
           <GraficosStartup conexoes={conexoes} tags={tags} />
           <PainelConexoesResumo conexoes={conexoes} />

@@ -441,7 +441,7 @@ export default function ModalEditarTagsStartup({
                     <button
                       type="button"
                       onClick={adicionarServico}
-                      className="rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+                      className="btn btn-primario btn-sm"
                     >
                       Adicionar
                     </button>
@@ -471,7 +471,7 @@ export default function ModalEditarTagsStartup({
                       <button
                         type="button"
                         onClick={adicionarServico}
-                        className="rounded-xl bg-accent-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-700"
+                        className="btn btn-primario btn-sm"
                       >
                         Adicionar
                       </button>
@@ -544,7 +544,7 @@ export default function ModalEditarTagsStartup({
                     <button
                       type="button"
                       onClick={adicionarTecnologia}
-                      className="rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+                      className="btn btn-primario btn-sm"
                     >
                       Adicionar
                     </button>
@@ -574,7 +574,7 @@ export default function ModalEditarTagsStartup({
                       <button
                         type="button"
                         onClick={adicionarTecnologia}
-                        className="rounded-xl bg-accent-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-700"
+                        className="btn btn-primario btn-sm"
                       >
                         Adicionar
                       </button>
@@ -647,7 +647,7 @@ export default function ModalEditarTagsStartup({
                     <button
                       type="button"
                       onClick={adicionarSegmento}
-                      className="rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+                      className="btn btn-primario btn-sm"
                     >
                       Adicionar
                     </button>
@@ -677,7 +677,7 @@ export default function ModalEditarTagsStartup({
                       <button
                         type="button"
                         onClick={adicionarSegmento}
-                        className="rounded-xl bg-accent-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-700"
+                        className="btn btn-primario btn-sm"
                       >
                         Adicionar
                       </button>
@@ -720,7 +720,7 @@ export default function ModalEditarTagsStartup({
                 type="button"
                 onClick={aoFechar}
                 disabled={salvando}
-                className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50"
+                className="btn btn-fantasma"
               >
                 Cancelar
               </button>

@@ -16,8 +16,9 @@
 //// { "type": "startup", "id": "01a058ae-057f-73e8-b2a0-50986559767b" }
 //// ```
 ////
-//// The `type` field is either `"startup"` or `"company"`. Use
+//// The `type` field is either `"startup"`, `"company"` or `"admin"`. Use
 //// [`require_session`](#require_session),
+//// [`require_admin_session`](#require_admin_session),
 //// [`require_startup_session`](#require_startup_session) and
 //// [`require_company_session`](#require_company_session) to guard handlers.
 ////
@@ -39,6 +40,8 @@
 //// }
 //// ```
 
+import filepath
+import gleam/bytes_tree
 import gleam/dynamic/decode
 import gleam/float
 import gleam/http
@@ -55,6 +58,7 @@ import lustre/attribute
 import lustre/element
 import lustre/element/html
 import pog
+import server/admin
 import server/cnpj
 import server/company
 import server/connection
@@ -64,10 +68,13 @@ import server/expertise
 import server/internal
 import server/internal/payload
 import server/lgpd
+import server/matchmaking
+import server/photo
 import server/segment
 import server/service
 import server/startup
 import server/technology
+import simplifile
 import wisp.{type Request, type Response}
 import youid/uuid
 
@@ -143,7 +150,23 @@ pub fn handle_request(request: Request, context: Context) -> Response {
 
     // ## CLIENT
     // Send the HTML to the client.
-    http.Get, [] -> get_root_document()
+    http.Get, [] -> get_root_document(context)
+
+    // +-----------------------------------------------------------------------+
+    // | ADMIN                                                                 |
+    // +-----------------------------------------------------------------------+
+    http.Get, ["api", "admin"] -> list_admins(request, context.database)
+
+    http.Post, ["api", "admin"] -> create_admin(request, context.database)
+
+    http.Get, ["api", "admin", "metrics"] ->
+      get_admin_metrics(request, context.database)
+
+    http.Get, ["api", "admin", "audit"] ->
+      get_admin_audit(request, context.database)
+
+    http.Patch, ["api", "admin", id] ->
+      update_admin(request, context.database, id)
 
     // +-----------------------------------------------------------------------+
     // | AUTH                                                                  |
@@ -162,6 +185,9 @@ pub fn handle_request(request: Request, context: Context) -> Response {
     // Refresh token duration
     http.Get, ["api", "auth", "refresh"] -> refresh_session(request)
 
+    http.Get, ["api", "lgpd", "policy", "current"] ->
+      get_current_lgpd_policy(context.database)
+
     // +-----------------------------------------------------------------------+
     // | STARTUP                                                               |
     // +-----------------------------------------------------------------------+
@@ -170,6 +196,12 @@ pub fn handle_request(request: Request, context: Context) -> Response {
 
     http.Patch, ["api", "startup", id] ->
       update_startup(request, context.database, id)
+
+    http.Delete, ["api", "startup", id] ->
+      delete_startup_account(request, context.database, id)
+
+    http.Get, ["api", "startup", id, "export"] ->
+      export_startup_data(request, context.database, id)
 
     http.Get, ["api", "startup"] -> get_many_startups(request, context.database)
 
@@ -191,6 +223,12 @@ pub fn handle_request(request: Request, context: Context) -> Response {
       upsert_startup_canvas(request, context.database, id)
 
     // == application ==========================================================
+    http.Get, ["api", "startup", id, "application"] ->
+      get_startup_applications(request, context.database, id)
+
+    http.Get, ["api", "startup", id, "recommendations"] ->
+      get_startup_recommendations(request, context.database, id)
+
     http.Post, ["api", "startup", id, "application"] ->
       apply_to_demand(request, context.database, id)
 
@@ -241,7 +279,12 @@ pub fn handle_request(request: Request, context: Context) -> Response {
       assign_expertise_to_startup(request, context.database, id)
 
     http.Delete, ["api", "startup", id, "expertise", expertise_id] ->
-      unassign_expertise_from_expertise(context.database, id, expertise_id)
+      unassign_expertise_from_expertise(
+        request,
+        context.database,
+        id,
+        expertise_id,
+      )
 
     // == technology ===========================================================
     http.Get, ["api", "technology", id] ->
@@ -267,15 +310,26 @@ pub fn handle_request(request: Request, context: Context) -> Response {
     // +-----------------------------------------------------------------------+
     // | COMPANY                                                               |
     // +-----------------------------------------------------------------------+
+    http.Get, ["api", "company"] -> list_companies(request, context.database)
+
     http.Post, ["api", "company"] -> register_company(request, context.database)
 
     http.Patch, ["api", "company", id] ->
       update_company(request, context.database, id)
 
+    http.Delete, ["api", "company", id] ->
+      delete_company_account(request, context.database, id)
+
+    http.Get, ["api", "company", id, "export"] ->
+      export_company_data(request, context.database, id)
+
     http.Get, ["api", "company", id] -> get_company_by_id(context.database, id)
 
     http.Get, ["api", "company", id, "demand"] ->
       get_company_demands(request, context.database, id)
+
+    http.Get, ["api", "company", id, "unlock"] ->
+      get_company_unlock_status(request, context.database, id)
 
     // == lgpd =================================================================
     http.Get, ["api", "company", id, "lgpd"] ->
@@ -302,6 +356,12 @@ pub fn handle_request(request: Request, context: Context) -> Response {
     http.Patch, ["api", "company", "demand", id] ->
       update_demand(request, context.database, id)
 
+    http.Patch, ["api", "company", "demand", id, "status"] ->
+      update_demand_status(request, context.database, id)
+
+    http.Patch, ["api", "company", "demand", id, "unlock"] ->
+      update_demand_unlock(request, context.database, id)
+
     http.Patch, ["api", "company", "demand", id, "budget"] ->
       update_demand_budget(request, context.database, id)
 
@@ -309,11 +369,14 @@ pub fn handle_request(request: Request, context: Context) -> Response {
       remove_demand_budget(request, context.database, id)
 
     http.Delete, ["api", "company", "demand", id] ->
-      delete_demand(context.database, id)
+      delete_demand(request, context.database, id)
 
     // == application ==========================================================
     http.Get, ["api", "company", "demand", id, "application"] ->
       get_demand_applications(request, context.database, id)
+
+    http.Get, ["api", "company", "demand", id, "recommendations"] ->
+      get_demand_recommendations(request, context.database, id)
 
     http.Patch, ["api", "company", "demand", id, "application", startup_id] ->
       update_application(request, context.database, id, startup_id)
@@ -381,6 +444,55 @@ pub fn handle_request(request: Request, context: Context) -> Response {
       delete_startup_connection(request, context.database, id, company_id)
 
     // +-----------------------------------------------------------------------+
+    // | PROFILE PHOTO                                                         |
+    // +-----------------------------------------------------------------------+
+    //
+    http.Get, ["api", "startup", id, "cover"] ->
+      get_profile_photo(context.database, photo.StartupCover, id)
+
+    http.Put, ["api", "startup", id, "cover"] ->
+      save_profile_photo(request, context.database, photo.StartupCover, id)
+
+    http.Delete, ["api", "startup", id, "cover"] ->
+      delete_profile_photo(request, context.database, photo.StartupCover, id)
+
+    http.Get, ["api", "company", id, "cover"] ->
+      get_profile_photo(context.database, photo.CompanyCover, id)
+
+    http.Put, ["api", "company", id, "cover"] ->
+      save_profile_photo(request, context.database, photo.CompanyCover, id)
+
+    http.Delete, ["api", "company", id, "cover"] ->
+      delete_profile_photo(request, context.database, photo.CompanyCover, id)
+
+    http.Get, ["api", "startup", id, "photo"] ->
+      get_profile_photo(context.database, photo.StartupOwner, id)
+
+    http.Put, ["api", "startup", id, "photo"] ->
+      save_profile_photo(request, context.database, photo.StartupOwner, id)
+
+    http.Delete, ["api", "startup", id, "photo"] ->
+      delete_profile_photo(request, context.database, photo.StartupOwner, id)
+
+    http.Get, ["api", "company", id, "photo"] ->
+      get_profile_photo(context.database, photo.CompanyOwner, id)
+
+    http.Put, ["api", "company", id, "photo"] ->
+      save_profile_photo(request, context.database, photo.CompanyOwner, id)
+
+    http.Delete, ["api", "company", id, "photo"] ->
+      delete_profile_photo(request, context.database, photo.CompanyOwner, id)
+
+    http.Get, ["api", "admin", id, "photo"] ->
+      get_profile_photo(context.database, photo.AdminOwner, id)
+
+    http.Put, ["api", "admin", id, "photo"] ->
+      save_profile_photo(request, context.database, photo.AdminOwner, id)
+
+    http.Delete, ["api", "admin", id, "photo"] ->
+      delete_profile_photo(request, context.database, photo.AdminOwner, id)
+
+    // +-----------------------------------------------------------------------+
     // | NOT FOUND                                                             |
     // +-----------------------------------------------------------------------+
     //
@@ -388,7 +500,7 @@ pub fn handle_request(request: Request, context: Context) -> Response {
     _, ["api", ..] -> wisp.not_found()
 
     // Page not found in the frontend
-    _, _ -> get_root_document()
+    _, _ -> get_root_document(context)
   }
 }
 
@@ -427,7 +539,7 @@ fn remove_demand_budget(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use session <- require_company_session(request)
-  use _ <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.remove_budget(database, id) {
     Error(error) -> handle_demand_error(error)
@@ -474,6 +586,10 @@ fn remove_demand_budget(
 ///   different Company.
 /// - **404** If the Demand is not found.
 ///
+fn budget_number_decoder() -> decode.Decoder(Float) {
+  decode.one_of(decode.float, [decode.map(decode.int, int.to_float)])
+}
+
 fn update_demand_budget(
   request: Request,
   database: pog.Connection,
@@ -482,18 +598,18 @@ fn update_demand_budget(
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
   use session <- require_company_session(request)
-  use _ <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
-    use budget <- decode.field("budget", decode.float)
-    case budget >=. 0.0 {
-      True -> decode.success(budget)
-      False -> decode.failure(0.0, "positive float")
+    use budget <- decode.field("budget", budget_number_decoder())
+    case budget {
+      0.0 -> decode.success(budget)
+      n if n >. 0.0 && n <. demand.max_budget -> decode.success(budget)
+      _ -> decode.failure(0.0, "budget")
     }
   }
 
   case decode.run(body, decoder) {
-    Error(_) -> wisp.bad_request("Invalid JSON")
     Ok(budget) ->
       case demand.update_budget(database, id, budget) {
         Error(error) -> handle_demand_error(error)
@@ -502,6 +618,7 @@ fn update_demand_budget(
           |> json.to_string
           |> wisp.json_response(200)
       }
+    Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
 
@@ -699,10 +816,11 @@ fn upsert_startup_canvas(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case decode.run(body, startup.canvas_decoder()) {
-    Ok(canvas) if session.id == id ->
+    Ok(canvas) ->
       case startup.upsert_canvas(database, id, canvas) {
         Ok(canvas) ->
           startup.canvas_to_json(canvas)
@@ -712,7 +830,6 @@ fn upsert_startup_canvas(
         Error(error) -> handle_startup_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -760,6 +877,25 @@ fn upsert_startup_canvas(
 /// - **404** If the Demand is not found.
 /// - **409** If the Startup already applied to the Demand.
 ///
+fn get_startup_applications(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
+
+  case demand.get_startup_applications(database, from: id) {
+    Ok(applications) ->
+      json.array(applications, demand.application_to_json)
+      |> json.to_string
+      |> wisp.json_response(200)
+
+    Error(error) -> handle_demand_error(error)
+  }
+}
+
 fn apply_to_demand(
   request: Request,
   database: pog.Connection,
@@ -767,7 +903,8 @@ fn apply_to_demand(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use id <- decode.field("demand", internal.uuid_decoder())
@@ -775,17 +912,29 @@ fn apply_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(demand_id) if session.id == id ->
+    Ok(demand_id) ->
       case startup.apply_to_demand(database, id, apply_to: demand_id) {
-        Ok(application) ->
+        Ok(application) -> {
+          let _ = case demand.get(database, demand_id) {
+            Ok(found_demand) -> {
+              let _ =
+                company.request_connection(
+                  database,
+                  found_demand.company_id,
+                  to: id,
+                )
+              Nil
+            }
+            Error(_) -> Nil
+          }
           demand.application_to_json(application)
           |> json.to_string
           |> wisp.json_response(201)
+        }
 
         Error(error) -> handle_startup_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -834,20 +983,29 @@ fn withdraw_demand_application(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use demand_id <- require_valid_uuid(demand_id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
-  case session.id == id {
-    False -> wisp.response(403)
-
-    True ->
-      case startup.withdraw_demand_application(database, id, from: demand_id) {
-        Ok(application) ->
-          demand.application_to_json(application)
-          |> json.to_string
-          |> wisp.json_response(200)
-
-        Error(error) -> handle_startup_error(error)
+  case startup.withdraw_demand_application(database, id, from: demand_id) {
+    Ok(application) -> {
+      let _ = case demand.get(database, demand_id) {
+        Ok(found_demand) -> {
+          let _ =
+            connection.delete(
+              database,
+              company: found_demand.company_id,
+              startup: id,
+            )
+          Nil
+        }
+        Error(_) -> Nil
       }
+      demand.application_to_json(application)
+      |> json.to_string
+      |> wisp.json_response(200)
+    }
+
+    Error(error) -> handle_startup_error(error)
   }
 }
 
@@ -859,6 +1017,8 @@ fn withdraw_demand_application(
 ///
 /// Handlers that operate on a specific Startup should also check that
 /// `session.id` matches the Startup ID in the path.
+///
+/// Admins are allowed to bypass this guard.
 ///
 /// ## Status Codes
 ///
@@ -881,7 +1041,7 @@ pub fn require_startup_session(
 ) -> Response {
   use session <- require_session(request)
   case session {
-    Startup(_) -> next(session)
+    Startup(_) | Admin(_) -> next(session)
     Company(_) ->
       "Startup session is required"
       |> wisp.string_body(wisp.response(403), _)
@@ -893,6 +1053,8 @@ pub fn require_startup_session(
 /// The `SESSION` cookie is decoded with [`require_session`](#require_session).
 /// If the session belongs to a Company, `next` is called with it. If the
 /// session belongs to a Startup, the request is rejected with `403 Forbidden`.
+///
+/// Admins are allowed to bypass this guard.
 ///
 /// Handlers that operate on a specific Company should also check that
 /// `session.id` matches the Company ID in the path.
@@ -918,9 +1080,43 @@ pub fn require_company_session(
 ) -> Response {
   use session <- require_session(request)
   case session {
-    Company(_) -> next(session)
+    Company(_) | Admin(_) -> next(session)
     Startup(_) ->
       "Company session is required"
+      |> wisp.string_body(wisp.response(403), _)
+  }
+}
+
+/// Require an authenticated Admin session.
+///
+/// The `SESSION` cookie is decoded with [`require_session`](#require_session).
+/// If the session belongs to an Admin, `next` is called with it. If not,
+/// the request is rejected with `403 Forbidden`.
+///
+/// ## Status Codes
+///
+/// - **401** If the session cookie is missing or invalid.
+/// - **403** If the session doesnt belong to an Admin.
+///
+/// ## Examples
+///
+/// ```gleam
+/// pub fn secret_function(request: Request) -> Response {
+///   use session <- require_admin_session(request)
+///
+///   // The session is now guaranteed to be an Admin session.
+///   delete_the_whole_database(session.id, request)
+/// }
+/// ```
+pub fn require_admin_session(
+  request: Request,
+  next: fn(Session) -> Response,
+) -> Response {
+  use session <- require_session(request)
+  case session {
+    Admin(_) -> next(session)
+    Startup(_) | Company(_) ->
+      "Admin session is required"
       |> wisp.string_body(wisp.response(403), _)
   }
 }
@@ -1075,10 +1271,11 @@ fn grant_startup_lgpd_consent(
   version: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case int.parse(version) {
-    Ok(version) if session.id == id -> {
+    Ok(version) -> {
       use <- require_latest_lgpd_policy(database, version)
 
       case lgpd.grant_consent(database, lgpd.Startup(id), version) {
@@ -1092,7 +1289,6 @@ fn grant_startup_lgpd_consent(
     }
 
     Error(_) -> wisp.bad_request("Invalid policy version: " <> version)
-    Ok(_) -> wisp.response(403)
   }
 }
 
@@ -1140,10 +1336,11 @@ fn revoke_startup_lgpd_consent(
   version: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case int.parse(version) {
-    Ok(version) if session.id == id -> {
+    Ok(version) -> {
       use <- require_latest_lgpd_policy(database, version)
 
       case lgpd.revoke_consent(database, lgpd.Startup(id), version) {
@@ -1156,7 +1353,6 @@ fn revoke_startup_lgpd_consent(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid policy version: " <> version)
   }
 }
@@ -1205,10 +1401,11 @@ fn grant_company_lgpd_consent(
   version: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   case int.parse(version) {
-    Ok(version) if session.id == id -> {
+    Ok(version) -> {
       use <- require_latest_lgpd_policy(database, version)
 
       case lgpd.grant_consent(database, lgpd.Company(id), version) {
@@ -1221,7 +1418,6 @@ fn grant_company_lgpd_consent(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid policy version: " <> version)
   }
 }
@@ -1288,10 +1484,11 @@ fn revoke_company_lgpd_consent(
   version: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   case int.parse(version) {
-    Ok(version) if session.id == id -> {
+    Ok(version) -> {
       use <- require_latest_lgpd_policy(database, version)
 
       case lgpd.revoke_consent(database, lgpd.Company(id), version) {
@@ -1304,7 +1501,6 @@ fn revoke_company_lgpd_consent(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid policy version: " <> version)
   }
 }
@@ -1408,7 +1604,8 @@ fn update_startup(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use name <- decode.optional_field("name", "", decode.string)
@@ -1440,23 +1637,50 @@ fn update_startup(
       decode.optional(cnpj.decoder()),
     )
 
-    decode.success(payload.UpdateStartup(
-      name:,
-      stage:,
-      email:,
-      cnpj:,
-      description:,
-      city:,
-      state:,
-      website:,
+    use is_active <- decode.optional_field(
+      "is_active",
+      None,
+      decode.optional(decode.bool),
+    )
+
+    use is_featured <- decode.optional_field(
+      "is_featured",
+      None,
+      decode.optional(decode.bool),
+    )
+
+    decode.success(#(
+      payload.UpdateStartup(
+        name:,
+        stage:,
+        email:,
+        cnpj:,
+        description:,
+        city:,
+        state:,
+        website:,
+      ),
+      is_active,
+      is_featured,
     ))
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == id -> {
+    Ok(#(payload, is_active, is_featured)) -> {
       let website = case payload.website == uri.empty {
         True -> None
         False -> Some(payload.website)
+      }
+
+      let active_to_set = case session {
+        Admin(_) -> is_active
+        _ -> None
+      }
+
+      let _ = case active_to_set, is_featured {
+        None, None -> Ok(Nil)
+        _, _ ->
+          admin.set_startup_flags(database, id, active_to_set, is_featured)
       }
 
       let result =
@@ -1484,7 +1708,6 @@ fn update_startup(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -1520,8 +1743,14 @@ fn update_startup(
 /// - **400** If the ID is not a valid UUID.
 /// - **404** If the Demand is not found.
 ///
-fn delete_demand(database: pog.Connection, id: String) -> Response {
+fn delete_demand(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
   use id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use <- require_demand_access(database, id, session)
 
   case demand.delete(database, id) {
     Ok(data) ->
@@ -1530,6 +1759,40 @@ fn delete_demand(database: pog.Connection, id: String) -> Response {
       |> wisp.json_response(200)
 
     Error(error) -> handle_demand_error(error)
+  }
+}
+
+fn update_demand_status(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use body <- wisp.require_json(request)
+  use id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use <- require_demand_access(database, id, session)
+
+  let decoder = {
+    use status <- decode.field("status", demand.status_decoder())
+    decode.success(status)
+  }
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Invalid JSON")
+    Ok(status) -> {
+      let result = case status {
+        demand.Open -> demand.open(database, id)
+        demand.Closed -> demand.close(database, id)
+        demand.Canceled -> demand.cancel(database, id)
+      }
+      case result {
+        Error(error) -> handle_demand_error(error)
+        Ok(updated) ->
+          demand.to_json(updated)
+          |> json.to_string
+          |> wisp.json_response(200)
+      }
+    }
   }
 }
 
@@ -1578,15 +1841,14 @@ fn get_demand_applications(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, id, session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.get_applications(database, id) {
-    Ok(applications) if session.id == owner ->
+    Ok(applications) ->
       json.array(applications, demand.application_to_json)
       |> json.to_string
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -1646,7 +1908,7 @@ fn update_application(
   use demand_id <- require_valid_uuid(demand_id)
   use startup_id <- require_valid_uuid(startup_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand_id, session.id)
+  use <- require_demand_access(database, demand_id, session)
 
   let decoder = {
     use status <- decode.field("status", decode.string)
@@ -1658,28 +1920,63 @@ fn update_application(
   }
 
   case decode.run(body, decoder) {
-    Ok("accepted") if session.id == owner ->
+    Ok("accepted") ->
       case demand.accept_application(database, demand_id, from: startup_id) {
-        Ok(application) ->
+        Ok(application) -> {
+          let _ = case demand.get(database, demand_id) {
+            Ok(found_demand) -> {
+              let _ =
+                company.request_connection(
+                  database,
+                  found_demand.company_id,
+                  to: startup_id,
+                )
+              let _ =
+                startup.accept_connection(
+                  database,
+                  startup_id,
+                  from: found_demand.company_id,
+                )
+              Nil
+            }
+            Error(_) -> Nil
+          }
           demand.application_to_json(application)
           |> json.to_string
           |> wisp.json_response(200)
+        }
 
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok("declined") if session.id == owner ->
+    Ok("declined") ->
       case demand.decline_application(database, demand_id, from: startup_id) {
-        Ok(application) ->
+        Ok(application) -> {
+          let _ = case demand.get(database, demand_id) {
+            Ok(found_demand) -> {
+              let _ =
+                company.request_connection(
+                  database,
+                  found_demand.company_id,
+                  to: startup_id,
+                )
+              let _ =
+                startup.decline_connection(
+                  database,
+                  startup_id,
+                  from: found_demand.company_id,
+                )
+              Nil
+            }
+            Error(_) -> Nil
+          }
           demand.application_to_json(application)
           |> json.to_string
           |> wisp.json_response(200)
+        }
 
         Error(error) -> handle_demand_error(error)
       }
-
-    // valid but not authorized
-    Ok("accepted") | Ok("declined") -> wisp.response(403)
 
     Ok(status) -> wisp.bad_request("Invalid application status: " <> status)
     Error(_) -> wisp.bad_request("Invalid JSON")
@@ -1795,8 +2092,11 @@ fn register_demand(
   id: String,
 ) -> Response {
   use body <- wisp.require_json(request)
-  use id <- require_valid_uuid(id)
+  use company_id <- require_valid_uuid(id)
+
   use session <- require_company_session(request)
+  use <- require_company_access(database, company_id, session)
+  //     ^^ this also checks if the company exists
 
   let decoder = {
     use title <- decode.field("title", decode.string)
@@ -1804,11 +2104,11 @@ fn register_demand(
     use status <- decode.field("status", demand.status_decoder())
 
     use budget <- decode.optional_field("budget", None, {
-      use value <- decode.then(decode.float)
+      use value <- decode.then(decode.optional(budget_number_decoder()))
       case value {
-        0.0 -> decode.success(None)
-        value if value >=. 0.0 -> decode.success(Some(value))
-        _ -> decode.failure(None, "positive float")
+        None | Some(0.0) -> decode.success(None)
+        Some(n) if n >. 0.0 && n <. demand.max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "budget")
       }
     })
 
@@ -1845,13 +2145,13 @@ fn register_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == id -> {
+    Ok(payload) -> {
       let result = {
         // registering the demand
         use demand <- result.try(
           demand.register(
             database,
-            company_id: id,
+            company_id: company_id,
             title: payload.title,
             description: payload.description,
             status: payload.status,
@@ -1917,8 +2217,81 @@ fn register_demand(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
+  }
+}
+
+/// Require the current session to be allowed to modify the given Startup.
+///
+/// Admin sessions may modify any Startup / Application. Startups can only
+/// modify their own applications.
+pub fn require_startup_access(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case session {
+    Startup(token) if token == id -> next()
+
+    Admin(_) ->
+      case startup.get(database, id) {
+        Error(error) -> handle_startup_error(error)
+        Ok(_) -> next()
+      }
+
+    // Company session, or other startup.
+    Company(_) | Startup(_) -> wisp.response(403)
+  }
+}
+
+/// Require the current session to be allowed to modify the given Company.
+///
+/// Admin sessions may modify any Company. Companies can only
+/// modify their own data.
+pub fn require_company_access(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case session {
+    Company(token) if token == id -> next()
+
+    Admin(_) ->
+      case company.get(database, id) {
+        Error(error) -> handle_company_error(error)
+        Ok(_) -> next()
+      }
+
+    // Startup session, or other company.
+    Company(_) | Startup(_) -> wisp.response(403)
+  }
+}
+
+/// Require the current session to be allowed to modify the given Demand.
+///
+/// Admin sessions may modify any Demand. Company sessions may only modify
+/// Demands they own.
+fn require_demand_access(
+  database: pog.Connection,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case session {
+    Admin(_) ->
+      case demand.get(database, id) {
+        Error(error) -> handle_demand_error(error)
+        Ok(_) -> next()
+      }
+
+    Company(company) -> {
+      use _ <- require_demand_owner(database, demand: id, company: company)
+      next()
+    }
+
+    Startup(_) -> wisp.response(403)
   }
 }
 
@@ -1976,19 +2349,20 @@ fn update_demand(
   demand_id: String,
 ) -> Response {
   use body <- wisp.require_json(request)
-  use demand_id <- require_valid_uuid(demand_id)
+  use id <- require_valid_uuid(demand_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand_id, session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use title <- decode.optional_field("title", "", decode.string)
     use description <- decode.optional_field("description", "", decode.string)
+
     use budget <- decode.optional_field("budget", None, {
-      use value <- decode.then(decode.float)
+      use value <- decode.then(decode.optional(budget_number_decoder()))
       case value {
-        0.0 -> decode.success(None)
-        n if n >. 0.0 && n <=. demand.max_budget -> decode.success(Some(n))
-        _ -> decode.failure(None, "positive float")
+        None | Some(0.0) -> decode.success(None)
+        Some(n) if n >. 0.0 && n <. demand.max_budget -> decode.success(Some(n))
+        _ -> decode.failure(None, "budget")
       }
     })
 
@@ -1996,11 +2370,11 @@ fn update_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == owner -> {
+    Ok(payload) -> {
       let result =
         demand.update(
           database,
-          demand_id,
+          id,
           new_title: string.to_option(payload.title),
           new_description: string.to_option(payload.description),
           new_budget: payload.budget,
@@ -2016,7 +2390,6 @@ fn update_demand(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2380,7 +2753,7 @@ fn assign_segment_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use segment <- decode.field("segment", internal.uuid_decoder())
@@ -2388,7 +2761,7 @@ fn assign_segment_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(segment) if session.id == owner ->
+    Ok(segment) ->
       case demand.assign_segment(database, id, assign: segment) {
         Ok(data) ->
           segment.to_json(data)
@@ -2398,7 +2771,6 @@ fn assign_segment_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2440,15 +2812,14 @@ fn unassign_segment_from_demand(
   use id <- require_valid_uuid(id)
   use segment <- require_valid_uuid(segment_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_segment(database, id, unassign: segment) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       segment.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -2497,7 +2868,7 @@ fn assign_service_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use service <- decode.field("service", internal.uuid_decoder())
@@ -2505,7 +2876,7 @@ fn assign_service_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(service) if session.id == owner ->
+    Ok(service) ->
       case demand.assign_service(database, id, assign: service) {
         Ok(data) ->
           service.to_json(data)
@@ -2515,7 +2886,6 @@ fn assign_service_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2557,15 +2927,14 @@ fn unassign_service_from_demand(
   use id <- require_valid_uuid(id)
   use service <- require_valid_uuid(service_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_service(database, id, unassign: service) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       service.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -2614,7 +2983,7 @@ fn assign_technology_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use technology <- decode.field("technology", internal.uuid_decoder())
@@ -2622,7 +2991,7 @@ fn assign_technology_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(technology) if session.id == owner ->
+    Ok(technology) ->
       case demand.assign_technology(database, id, assign: technology) {
         Ok(data) ->
           technology.to_json(data)
@@ -2632,7 +3001,6 @@ fn assign_technology_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2674,15 +3042,14 @@ fn unassign_technology_from_demand(
   use id <- require_valid_uuid(id)
   use technology <- require_valid_uuid(technology_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_technology(database, id, unassign: technology) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       technology.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -2731,7 +3098,7 @@ fn assign_expertise_to_demand(
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   let decoder = {
     use expertise <- decode.field("expertise", internal.uuid_decoder())
@@ -2739,7 +3106,7 @@ fn assign_expertise_to_demand(
   }
 
   case decode.run(body, decoder) {
-    Ok(expertise) if session.id == owner ->
+    Ok(expertise) ->
       case demand.assign_expertise(database, id, assign: expertise) {
         Ok(data) ->
           expertise.to_json(data)
@@ -2749,7 +3116,6 @@ fn assign_expertise_to_demand(
         Error(error) -> handle_demand_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -2791,15 +3157,14 @@ fn unassign_expertise_from_demand(
   use id <- require_valid_uuid(id)
   use expertise <- require_valid_uuid(expertise_id)
   use session <- require_company_session(request)
-  use owner <- require_demand_owner(database, demand: id, company: session.id)
+  use <- require_demand_access(database, id, session)
 
   case demand.unassign_expertise(database, id, unassign: expertise) {
-    Ok(data) if session.id == owner ->
+    Ok(data) ->
       expertise.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_demand_error(error)
   }
 }
@@ -3016,7 +3381,8 @@ fn update_company(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   let decoder = {
     use name <- decode.optional_field("name", "", decode.string)
@@ -3047,22 +3413,36 @@ fn update_company(
       decode.optional(cnpj.decoder()),
     )
 
-    decode.success(payload.UpdateCompany(
-      name:,
-      size:,
-      email:,
-      cnpj:,
-      city:,
-      state:,
-      website:,
+    use is_active <- decode.optional_field(
+      "is_active",
+      None,
+      decode.optional(decode.bool),
+    )
+
+    decode.success(#(
+      payload.UpdateCompany(
+        name:,
+        size:,
+        email:,
+        cnpj:,
+        city:,
+        state:,
+        website:,
+      ),
+      is_active,
     ))
   }
 
   case decode.run(body, decoder) {
-    Ok(payload) if session.id == id -> {
+    Ok(#(payload, is_active)) -> {
       let website = case payload.website == uri.empty {
         True -> None
         False -> Some(payload.website)
+      }
+
+      let _ = case session, is_active {
+        Admin(_), Some(active) -> admin.set_company_active(database, id, active)
+        _, _ -> Ok(Nil)
       }
 
       let result =
@@ -3089,7 +3469,6 @@ fn update_company(
       }
     }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -3181,7 +3560,8 @@ fn assign_segment_to_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use segment <- decode.field("segment", internal.uuid_decoder())
@@ -3189,7 +3569,7 @@ fn assign_segment_to_startup(
   }
 
   case decode.run(body, decoder) {
-    Ok(segment) if session.id == id ->
+    Ok(segment) ->
       case startup.assign_segment(database, id, assign: segment) {
         Ok(data) ->
           segment.to_json(data)
@@ -3199,7 +3579,6 @@ fn assign_segment_to_startup(
         Error(error) -> handle_startup_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -3246,7 +3625,8 @@ fn assign_technology_to_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use technology <- decode.field("technology", internal.uuid_decoder())
@@ -3254,7 +3634,7 @@ fn assign_technology_to_startup(
   }
 
   case decode.run(body, decoder) {
-    Ok(technology) if session.id == id ->
+    Ok(technology) ->
       case startup.assign_technology(database, id, assign: technology) {
         Ok(data) ->
           technology.to_json(data)
@@ -3264,7 +3644,6 @@ fn assign_technology_to_startup(
         Error(error) -> handle_startup_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -3311,7 +3690,8 @@ fn assign_expertise_to_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use expertise <- decode.field("expertise", internal.uuid_decoder())
@@ -3319,7 +3699,7 @@ fn assign_expertise_to_startup(
   }
 
   case decode.run(body, decoder) {
-    Ok(expertise) if session.id == id ->
+    Ok(expertise) ->
       case startup.assign_expertise(database, id, assign: expertise) {
         Ok(data) ->
           expertise.to_json(data)
@@ -3329,7 +3709,6 @@ fn assign_expertise_to_startup(
         Error(error) -> handle_startup_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -3376,7 +3755,8 @@ fn assign_service_to_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use body <- wisp.require_json(request)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use service <- decode.field("service", internal.uuid_decoder())
@@ -3384,7 +3764,7 @@ fn assign_service_to_startup(
   }
 
   case decode.run(body, decoder) {
-    Ok(service) if session.id == id ->
+    Ok(service) ->
       case startup.assign_service(database, id, assign: service) {
         Ok(data) ->
           service.to_json(data)
@@ -3394,7 +3774,6 @@ fn assign_service_to_startup(
         Error(error) -> handle_startup_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -3404,7 +3783,7 @@ fn assign_service_to_startup(
 /// Restore the account associated with the current session.
 ///
 /// The signed `SESSION` cookie is decoded and used to load the corresponding
-/// Startup or Company. The response body contains the account as JSON.
+/// Startup, Company or Admin. The response body contains the account as JSON.
 ///
 /// > **Note:** This route does **not** refresh the session token duration. Use
 /// > [`refresh_session`](#refresh_session) for that.
@@ -3413,7 +3792,7 @@ fn assign_service_to_startup(
 ///
 /// - **200** If the session is valid and the account exists.
 /// - **401** If the session cookie is missing or invalid.
-/// - **404** If the Startup or Company referenced by the session is not found.
+/// - **404** If the Startup, Admin or Company referenced by the session is not found.
 pub fn restore_session(request: Request, database: pog.Connection) -> Response {
   use session <- require_session(request)
 
@@ -3435,6 +3814,38 @@ pub fn restore_session(request: Request, database: pog.Connection) -> Response {
           |> json.to_string()
           |> wisp.json_response(200)
       }
+
+    Admin(id:) ->
+      case admin.get(database, id) {
+        Error(error) -> handle_admin_error(error)
+        Ok(data) ->
+          admin.to_json(data)
+          |> json.to_string()
+          |> wisp.json_response(200)
+      }
+  }
+}
+
+fn handle_admin_error(error: admin.AdminError) -> Response {
+  case error {
+    admin.DatabaseError(error) -> handle_database_error(error)
+    admin.InvalidEmail(value) -> wisp.bad_request("Invalid email: " <> value)
+    admin.HashError(_) -> wisp.internal_server_error()
+    admin.NotFound(_) -> wisp.not_found()
+    admin.EmailNotFound(_) | admin.WrongPassword -> wisp.response(401)
+
+    admin.EmailConflict(value:) ->
+      { "Email already in use: " <> email.to_string(value) }
+      |> wisp.string_body(wisp.response(409), _)
+
+    admin.FailedToRegisterAdmin ->
+      { "Failed to register an Admin" }
+      |> wisp.string_body(wisp.internal_server_error(), _)
+
+    admin.DeactivatedAccount(_) -> {
+      "Account deactivated"
+      |> wisp.string_body(wisp.response(403), _)
+    }
   }
 }
 
@@ -3542,12 +3953,15 @@ fn get_startup_expertises(database: pog.Connection, id: String) -> Response {
 /// - **404** If the Expertise is not assigned to the Startup.
 ///
 fn unassign_expertise_from_expertise(
+  request: Request,
   database: pog.Connection,
   id: String,
   expertise_id: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
   use expertise <- require_valid_uuid(expertise_id)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case startup.unassign_expertise(database, id, unassign: expertise) {
     Ok(data) ->
@@ -3579,6 +3993,7 @@ fn unassign_expertise_from_expertise(
 ///   case session {
 ///     Startup(id:) -> handle_startup_session(request, id)
 ///     Company(id:) -> handle_company_session(request, id)
+///     Admin(id:) -> handle_admin_session(request, id)
 ///   }
 /// }
 /// ```
@@ -3685,15 +4100,15 @@ fn unassign_service_from_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use service <- require_valid_uuid(service_id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case startup.unassign_service(database, id, unassign: service) {
-    Ok(data) if session.id == id ->
+    Ok(data) ->
       service.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_startup_error(error)
   }
 }
@@ -3779,15 +4194,15 @@ fn unassign_segment_from_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use segment <- require_valid_uuid(segment_id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case startup.unassign_segment(database, id, unassign: segment) {
-    Ok(data) if session.id == id ->
+    Ok(data) ->
       segment.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_startup_error(error)
   }
 }
@@ -3873,15 +4288,15 @@ fn unassign_technology_from_startup(
 ) -> Response {
   use id <- require_valid_uuid(id)
   use technology <- require_valid_uuid(technology_id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   case startup.unassign_technology(database, id, unassign: technology) {
-    Ok(data) if session.id == id ->
+    Ok(data) ->
       technology.to_json(data)
       |> json.to_string()
       |> wisp.json_response(200)
 
-    Ok(_) -> wisp.response(403)
     Error(error) -> handle_startup_error(error)
   }
 }
@@ -4016,7 +4431,8 @@ fn request_connection(
 ) -> Response {
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
-  use session <- require_company_session(request)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
   let decoder = {
     use id <- decode.field("startup", internal.uuid_decoder())
@@ -4024,7 +4440,7 @@ fn request_connection(
   }
 
   case decode.run(body, decoder) {
-    Ok(startup_id) if session.id == id ->
+    Ok(startup_id) ->
       case company.request_connection(database, id, to: startup_id) {
         Ok(connection) ->
           connection.to_json(connection)
@@ -4034,7 +4450,6 @@ fn request_connection(
         Error(error) -> handle_company_error(error)
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -4237,7 +4652,8 @@ fn update_connection(
   use body <- wisp.require_json(request)
   use id <- require_valid_uuid(id)
   use company <- require_valid_uuid(company_id)
-  use session <- require_startup_session(request)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
   let decoder = {
     use status <- decode.field("status", connection.status_decoder())
@@ -4245,7 +4661,7 @@ fn update_connection(
   }
 
   case decode.run(body, decoder) {
-    Ok(status) if session.id == id ->
+    Ok(status) ->
       case status {
         connection.Accepted ->
           case startup.accept_connection(database, id, from: company) {
@@ -4271,7 +4687,6 @@ fn update_connection(
           wisp.bad_request("Invalid connection status: pending")
       }
 
-    Ok(_) -> wisp.response(403)
     Error(_) -> wisp.bad_request("Invalid JSON")
   }
 }
@@ -4316,21 +4731,17 @@ fn delete_company_connection(
   startup_id: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use startup <- require_valid_uuid(startup_id)
-  use session <- require_company_session(request)
+  use startup_id <- require_valid_uuid(startup_id)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
 
-  case session.id == id {
-    False -> wisp.response(403)
+  case connection.delete(database, company: id, startup: startup_id) {
+    Ok(deleted) ->
+      connection.to_json(deleted)
+      |> json.to_string
+      |> wisp.json_response(200)
 
-    True ->
-      case connection.delete(database, company: id, startup: startup) {
-        Ok(deleted) ->
-          connection.to_json(deleted)
-          |> json.to_string
-          |> wisp.json_response(200)
-
-        Error(error) -> handle_connection_error(error)
-      }
+    Error(error) -> handle_connection_error(error)
   }
 }
 
@@ -4374,21 +4785,17 @@ fn delete_startup_connection(
   company_id: String,
 ) -> Response {
   use id <- require_valid_uuid(id)
-  use from <- require_valid_uuid(company_id)
-  use session <- require_startup_session(request)
+  use company <- require_valid_uuid(company_id)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
 
-  case session.id == id {
-    False -> wisp.response(403)
+  case connection.delete(database, company: company, startup: id) {
+    Ok(deleted) ->
+      connection.to_json(deleted)
+      |> json.to_string
+      |> wisp.json_response(200)
 
-    True ->
-      case connection.delete(database, company: from, startup: id) {
-        Ok(deleted) ->
-          connection.to_json(deleted)
-          |> json.to_string
-          |> wisp.json_response(200)
-
-        Error(error) -> handle_connection_error(error)
-      }
+    Error(error) -> handle_connection_error(error)
   }
 }
 
@@ -4727,7 +5134,15 @@ fn get_many_services(request: Request, database: pog.Connection) -> Response {
 /// ## Status Codes
 ///
 /// - **200** If successful.
-fn get_root_document() -> Response {
+fn get_root_document(context: Context) -> Response {
+  let index_path = filepath.join(context.static_directory, "index.html")
+  case simplifile.read(index_path) {
+    Ok(html) -> wisp.html_body(wisp.ok(), html)
+    Error(_) -> get_fallback_root_document()
+  }
+}
+
+fn get_fallback_root_document() -> Response {
   let body =
     html.html([attribute.lang("pt-BR")], [
       html.head([], [
@@ -4824,6 +5239,7 @@ fn middleware(
   use request <- wisp.handle_head(request)
   use request <- wisp.csrf_known_header_protection(request)
   use <- wisp.serve_static(request, "/static", context.static_directory)
+  use <- wisp.serve_static(request, "/", context.static_directory)
 
   next(request)
 }
@@ -4997,6 +5413,10 @@ fn handle_startup_error(error: startup.StartupError) -> Response {
     startup.ApplicationNotFound(id) ->
       { "Application to: " <> uuid.to_string(id) <> " not found" }
       |> wisp.string_body(wisp.not_found(), _)
+
+    startup.DeactivatedAccount(_) ->
+      "Account deactivated"
+      |> wisp.string_body(wisp.response(403), _)
   }
 }
 
@@ -5023,6 +5443,8 @@ pub type Session {
   Startup(id: uuid.Uuid)
   /// An authenticated Company.
   Company(id: uuid.Uuid)
+  /// A system's admin
+  Admin(id: uuid.Uuid)
 }
 
 /// Encode a [`Session`](#Session) as JSON.
@@ -5037,6 +5459,12 @@ pub fn session_to_json(session: Session) -> json.Json {
     Company(id:) ->
       json.object([
         #("type", json.string("company")),
+        #("id", internal.uuid_to_json(id)),
+      ])
+
+    Admin(id:) ->
+      json.object([
+        #("type", json.string("admin")),
         #("id", internal.uuid_to_json(id)),
       ])
   }
@@ -5057,6 +5485,11 @@ pub fn session_decoder() -> decode.Decoder(Session) {
       decode.success(Company(id:))
     }
 
+    "admin" -> {
+      use id <- decode.field("id", internal.uuid_decoder())
+      decode.success(Admin(id:))
+    }
+
     _ -> decode.failure(Startup(id: uuid.v7()), "Session")
   }
 }
@@ -5066,7 +5499,7 @@ pub const session_cookie = "SESSION"
 
 /// ## `POST /api/auth/login`
 ///
-/// Authenticate a Startup or a Company.
+/// Authenticate a Startup, Company or admin.
 ///
 /// On success, a signed [`session_cookie`](#session_cookie) is set on the
 /// response and lasts for one hour. The response body contains the
@@ -5076,17 +5509,17 @@ pub const session_cookie = "SESSION"
 ///
 /// ```jsonc
 /// {
-///   "session": "startup", // "startup" | "company"
+///   "session": "startup", // "startup" | "company" | "admin"
 ///   "email": "wibble@email.com",
 ///   "password": "12345678"
 /// }
 /// ```
 ///
-/// - `session`: either `"startup"` or `"company"`.
+/// - `session`: either `"startup"`, `"company"` or "admin".
 ///
 /// ## Response Body
 ///
-/// The authenticated Startup or Company object. See
+/// The authenticated Startup, Admin or Company object. See
 /// [`get_startup_by_id`](#get_startup_by_id) and
 /// [`get_company_by_id`](#get_company_by_id) for example payloads.
 ///
@@ -5108,6 +5541,7 @@ fn handle_login(request: Request, database: pog.Connection) -> Response {
       case string {
         "startup" -> decode.success(string)
         "company" -> decode.success(string)
+        "admin" -> decode.success(string)
         other -> decode.failure(other, "session_kind")
       }
     }
@@ -5139,6 +5573,16 @@ fn handle_login(request: Request, database: pog.Connection) -> Response {
           |> json.to_string
           |> wisp.json_response(200)
           |> set_session_token(request, Company(company.id), duration)
+      }
+
+    Ok(payload.Login(session: "admin", email:, password:)) ->
+      case admin.verify(database, email:, password:) {
+        Error(error) -> handle_admin_error(error)
+        Ok(admin) ->
+          admin.to_json(admin)
+          |> json.to_string
+          |> wisp.json_response(200)
+          |> set_session_token(request, Admin(admin.id), duration)
       }
 
     // correct json but invalid session type
@@ -5455,5 +5899,516 @@ fn handle_company_error(error: company.CompanyError) -> Response {
     company.FailedToCreateConnection(_) ->
       "Failed to request connection"
       |> wisp.string_body(wisp.internal_server_error(), _)
+
+    company.DeactivatedAccount(_) ->
+      "Account deactivated"
+      |> wisp.string_body(wisp.response(403), _)
+  }
+}
+
+fn list_admins(request: Request, database: pog.Connection) -> Response {
+  use _session <- require_admin_session(request)
+
+  case admin.list_all(database) {
+    Error(error) -> handle_admin_error(error)
+    Ok(admins) ->
+      json.array(admins, admin.to_json)
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn create_admin(request: Request, database: pog.Connection) -> Response {
+  use body <- wisp.require_json(request)
+  use session <- require_admin_session(request)
+
+  let decoder = {
+    use name <- decode.field("name", decode.string)
+    use email <- decode.field("email", email.decoder())
+    use password <- decode.field("password", decode.string)
+    use assigned_role <- decode.optional_field(
+      "assigned_role",
+      "Gestão da Plataforma",
+      decode.string,
+    )
+    decode.success(#(name, email, password, assigned_role))
+  }
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Invalid JSON")
+    Ok(#(name, email, password, assigned_role)) ->
+      case admin.register(database, name:, email:, password:, assigned_role:) {
+        Error(error) -> handle_admin_error(error)
+        Ok(created) -> {
+          admin.record_audit(
+            database,
+            "admin",
+            Some(session.id),
+            "create_admin",
+            "admin_user",
+            Some(created.id),
+            "{}",
+          )
+          admin.to_json(created)
+          |> json.to_string
+          |> wisp.json_response(201)
+        }
+      }
+  }
+}
+
+fn update_admin(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use body <- wisp.require_json(request)
+  use id <- require_valid_uuid(id)
+  use session <- require_admin_session(request)
+
+  let decoder = {
+    use name <- decode.optional_field(
+      "name",
+      None,
+      decode.optional(decode.string),
+    )
+    use assigned_role <- decode.optional_field(
+      "assigned_role",
+      None,
+      decode.optional(decode.string),
+    )
+    use is_active <- decode.optional_field(
+      "is_active",
+      None,
+      decode.optional(decode.bool),
+    )
+    decode.success(#(name, assigned_role, is_active))
+  }
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Invalid JSON")
+    Ok(#(name, assigned_role, is_active)) ->
+      case admin.update(database, id, name, assigned_role, is_active) {
+        Error(error) -> handle_admin_error(error)
+        Ok(updated) -> {
+          admin.record_audit(
+            database,
+            "admin",
+            Some(session.id),
+            "update_admin",
+            "admin_user",
+            Some(updated.id),
+            "{}",
+          )
+          admin.to_json(updated)
+          |> json.to_string
+          |> wisp.json_response(200)
+        }
+      }
+  }
+}
+
+fn list_companies(request: Request, database: pog.Connection) -> Response {
+  let query = wisp.get_query(request)
+  let limit =
+    list.key_find(query, "limit")
+    |> result.try(int.parse)
+    |> result.unwrap(100)
+  let offset =
+    list.key_find(query, "offset")
+    |> result.try(int.parse)
+    |> result.unwrap(0)
+
+  case admin.list_companies_json(database, limit, offset) {
+    Error(error) -> handle_admin_error(error)
+    Ok(payload) ->
+      payload
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn get_admin_metrics(request: Request, database: pog.Connection) -> Response {
+  use _session <- require_admin_session(request)
+
+  case admin.get_metrics_json(database) {
+    Error(error) -> handle_admin_error(error)
+    Ok(metrics) ->
+      metrics
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn get_demand_recommendations(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use <- require_demand_access(database, id, session)
+
+  case matchmaking.recommend_startups_for_demand(database, id) {
+    Error(matchmaking.DatabaseError(err)) -> handle_database_error(err)
+    Ok(payload) ->
+      payload
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn get_startup_recommendations(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
+
+  case matchmaking.recommend_demands_for_startup(database, id) {
+    Error(matchmaking.DatabaseError(err)) -> handle_database_error(err)
+    Ok(payload) ->
+      payload
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn get_company_unlock_status(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use company_id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_company_access(database, company_id, session)
+
+  case demand.list_unlocked_demand_ids(database, company_id) {
+    Error(error) -> handle_demand_error(error)
+    Ok(demand_ids) ->
+      json.object([
+        #("unlocked", json.bool(demand_ids != [])),
+        #("demand_ids", json.array(demand_ids, internal.uuid_to_json)),
+      ])
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn update_demand_unlock(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use demand_id <- require_valid_uuid(id)
+  use session <- require_company_session(request)
+  use <- require_demand_access(database, demand_id, session)
+  use body <- wisp.require_json(request)
+
+  let decoder =
+    decode.optional_field(
+      "unlocked_full_list",
+      True,
+      decode.bool,
+      decode.success,
+    )
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Invalid JSON format")
+    Ok(unlocked) ->
+      case demand.set_unlocked_full_list(database, demand_id, unlocked) {
+        Error(error) -> handle_demand_error(error)
+        Ok(saved) ->
+          json.object([
+            #("id", internal.uuid_to_json(demand_id)),
+            #("unlocked_full_list", json.bool(saved)),
+          ])
+          |> json.to_string
+          |> wisp.json_response(200)
+      }
+  }
+}
+
+fn get_current_lgpd_policy(database: pog.Connection) -> Response {
+  case lgpd.get_current_policy(database) {
+    Error(error) -> handle_lgpd_error(error)
+    Ok(policy) ->
+      json.object([
+        #("version", json.int(policy.version)),
+        #("document_url", json.string(policy.document_url)),
+        #("document_hash", json.string(policy.document_hash)),
+        #("published_at", internal.timestamp_to_json(policy.published_at)),
+        #("is_current", json.bool(policy.is_current)),
+      ])
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+fn export_startup_data(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
+
+  case startup.get(database, id) {
+    Error(error) -> handle_startup_error(error)
+    Ok(account) -> {
+      let consents =
+        startup.get_lgpd_consent(database, id)
+        |> result.unwrap([])
+      let canvas =
+        startup.get_canvas(database, id)
+        |> result.map(startup.canvas_to_json)
+        |> result.unwrap(json.null())
+
+      json.object([
+        #("tipo", json.string("startup")),
+        #("conta", startup.to_json(account)),
+        #("canvas", canvas),
+        #("consentimentos_lgpd", json.array(consents, lgpd.consent_to_json)),
+      ])
+      |> json.to_string
+      |> wisp.json_response(200)
+    }
+  }
+}
+
+fn export_company_data(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
+
+  case company.get(database, id) {
+    Error(error) -> handle_company_error(error)
+    Ok(account) -> {
+      let consents =
+        company.get_lgpd_consent(database, id)
+        |> result.unwrap([])
+      let demands =
+        company.get_demands(database, from: id, limit: 100, offset: 0)
+        |> result.unwrap([])
+
+      json.object([
+        #("tipo", json.string("company")),
+        #("conta", company.to_json(account)),
+        #("demandas", json.array(demands, demand.to_json)),
+        #("consentimentos_lgpd", json.array(consents, lgpd.consent_to_json)),
+      ])
+      |> json.to_string
+      |> wisp.json_response(200)
+    }
+  }
+}
+
+fn delete_startup_account(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_startup_access(database, id, session)
+
+  case admin.delete_startup_account(database, id) {
+    Error(error) -> handle_admin_error(error)
+    Ok(_) -> {
+      admin.record_audit(
+        database,
+        "startup",
+        Some(session.id),
+        "delete_account",
+        "startup",
+        Some(id),
+        "{}",
+      )
+      wisp.no_content()
+      |> wisp.set_cookie(request, session_cookie, "", wisp.Signed, 0)
+    }
+  }
+}
+
+fn delete_company_account(
+  request: Request,
+  database: pog.Connection,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_company_access(database, id, session)
+
+  case admin.delete_company_account(database, id) {
+    Error(error) -> handle_admin_error(error)
+    Ok(_) -> {
+      admin.record_audit(
+        database,
+        "company",
+        Some(session.id),
+        "delete_account",
+        "company",
+        Some(id),
+        "{}",
+      )
+      wisp.no_content()
+      |> wisp.set_cookie(request, session_cookie, "", wisp.Signed, 0)
+    }
+  }
+}
+
+fn get_admin_audit(request: Request, database: pog.Connection) -> Response {
+  use _session <- require_admin_session(request)
+
+  let query = wisp.get_query(request)
+  let limit =
+    list.key_find(query, "limit")
+    |> result.try(int.parse)
+    |> result.unwrap(100)
+
+  case admin.list_audit_json(database, limit) {
+    Error(error) -> handle_admin_error(error)
+    Ok(logs) ->
+      logs
+      |> json.to_string
+      |> wisp.json_response(200)
+  }
+}
+
+// +---------------------------------------------------------------------------+
+// | PROFILE PHOTO                                                             |
+// +---------------------------------------------------------------------------+
+
+/// ## `GET /api/{startup|company|admin}/:id/photo`
+///
+/// The same handlers serve `/api/{startup|company}/:id/cover`.
+///
+/// Public. Returns the image bytes, so it can be used directly in `<img src>`.
+///
+/// ## Status Codes
+///
+/// - **200** If successful.
+/// - **400** If the ID is not a valid UUID.
+/// - **404** If the account has no photo.
+///
+fn get_profile_photo(
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+
+  case photo.get(database, owner, id) {
+    Error(error) -> handle_photo_error(error)
+    Ok(image) ->
+      wisp.response(200)
+      |> wisp.set_header("content-type", image.content_type)
+      |> wisp.set_header("cache-control", "no-cache")
+      |> wisp.set_header("x-content-type-options", "nosniff")
+      |> wisp.set_body(wisp.Bytes(bytes_tree.from_bit_array(image.data)))
+  }
+}
+
+/// ## `PUT /api/{startup|company|admin}/:id/photo`
+///
+/// Create or replace a photo. Only the account itself may do it; Admins may
+/// also change the photo of any Startup or Company.
+///
+/// ## Request Body
+///
+/// ```json
+/// { "content_type": "image/webp", "data": "<base64>" }
+/// ```
+///
+/// ## Status Codes
+///
+/// - **204** If saved.
+/// - **400** If the ID, the body or the encoding is invalid.
+/// - **401** If there is no session.
+/// - **403** If the session may not change this account.
+/// - **413** If the image is too large.
+/// - **415** If the image is not a JPEG, PNG or WebP.
+///
+fn save_profile_photo(
+  request: Request,
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: String,
+) -> Response {
+  use body <- wisp.require_json(request)
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_photo_access(database, owner, id, session)
+
+  let decoder = {
+    use content_type <- decode.field("content_type", decode.string)
+    use data <- decode.field("data", decode.string)
+    decode.success(#(content_type, data))
+  }
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Expected `content_type` and `data`")
+    Ok(#(content_type, data)) ->
+      case
+        photo.parse(owner, content_type:, base64: data)
+        |> result.try(photo.save(database, owner, id, _))
+      {
+        Error(error) -> handle_photo_error(error)
+        Ok(_) -> wisp.no_content()
+      }
+  }
+}
+
+/// ## `DELETE /api/{startup|company|admin}/:id/photo`
+///
+/// Remove a photo. Same permissions as saving one.
+///
+fn delete_profile_photo(
+  request: Request,
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_photo_access(database, owner, id, session)
+
+  case photo.delete(database, owner, id) {
+    Error(error) -> handle_photo_error(error)
+    Ok(_) -> wisp.no_content()
+  }
+}
+
+fn require_photo_access(
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case owner, session {
+    photo.StartupOwner, _ | photo.StartupCover, _ ->
+      require_startup_access(database, id, session, next)
+    photo.CompanyOwner, _ | photo.CompanyCover, _ ->
+      require_company_access(database, id, session, next)
+    photo.AdminOwner, Admin(token) if token == id -> next()
+    photo.AdminOwner, _ -> wisp.response(403)
+  }
+}
+
+fn handle_photo_error(error: photo.PhotoError) -> Response {
+  case error {
+    photo.NotFound -> wisp.not_found()
+    photo.InvalidEncoding -> wisp.bad_request("Invalid base64 data")
+    photo.UnsupportedImage -> wisp.response(415)
+    photo.TooLarge -> wisp.response(413)
+    photo.DatabaseError(_) -> wisp.internal_server_error()
   }
 }

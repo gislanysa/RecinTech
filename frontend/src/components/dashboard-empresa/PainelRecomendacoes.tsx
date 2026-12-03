@@ -1,7 +1,13 @@
-import { CheckIcon, CloseIcon, SparklesIcon } from '@/components/icons.tsx'
-import type { Demanda, Recomendacao } from '@/lib/demandas.ts'
+import { AvatarDePerfil, CapaSobreGradiente } from '@/components/FotoDePerfil.tsx'
+import { CheckIcon, CloseIcon } from '@/components/icons.tsx'
+import {
+  atualizarDesbloqueioDemanda,
+  buscarStatusDesbloqueioEmpresa,
+  type Demanda,
+  type Recomendacao,
+} from '@/lib/demandas.ts'
 import type { StartupCatalogo } from '@/lib/startups.ts'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 type PainelRecomendacoesProps = {
   recomendacoes: Recomendacao[]
@@ -25,8 +31,9 @@ export default function PainelRecomendacoes({
   onVerPerfil,
 }: PainelRecomendacoesProps) {
   const demandaSelecionadaObj = demandas.find((d) => d.id === demandaAtivaId)
+  const companyId = demandaSelecionadaObj?.company_id ?? demandas[0]?.company_id
 
-  // Controle de Monetização / Paywall
+  // Controle de Monetização / Paywall (sincronizado com demand.unlocked_full_list no backend)
   const [desbloqueado, setDesbloqueado] = useState(() => {
     if (typeof window === 'undefined') return false
     return localStorage.getItem(CHAVE_DESBLOQUEIO) === 'true'
@@ -34,26 +41,35 @@ export default function PainelRecomendacoes({
   const [modalDesbloqueio, setModalDesbloqueio] = useState(false)
   const [apenasDestaques, setApenasDestaques] = useState(false)
 
-  function handleConfirmarDesbloqueio() {
-    localStorage.setItem(CHAVE_DESBLOQUEIO, 'true')
-    try {
-      const chaveContratos = 'recintech:desbloqueios_contratados'
-      const raw = localStorage.getItem(chaveContratos)
-      const list = raw ? JSON.parse(raw) : []
-      if (!list.includes('empresa-atual')) {
-        list.push('empresa-atual')
-        localStorage.setItem(chaveContratos, JSON.stringify(list))
+  useEffect(() => {
+    if (!companyId) return
+    let ativo = true
+    void buscarStatusDesbloqueioEmpresa(companyId).then((status) => {
+      if (ativo && status !== null) {
+        setDesbloqueado(status)
+        if (status) localStorage.setItem(CHAVE_DESBLOQUEIO, 'true')
+        else localStorage.removeItem(CHAVE_DESBLOQUEIO)
       }
-    } catch {
-      // silencia
+    })
+    return () => {
+      ativo = false
     }
+  }, [companyId])
+
+  async function handleConfirmarDesbloqueio() {
+    localStorage.setItem(CHAVE_DESBLOQUEIO, 'true')
     setDesbloqueado(true)
     setModalDesbloqueio(false)
+
+    const alvos = demandaSelecionadaObj ? [demandaSelecionadaObj] : demandas
+    await Promise.allSettled(alvos.map((d) => atualizarDesbloqueioDemanda(d.id, true)))
   }
 
-  function handleRestaurarBloqueio() {
+  async function handleRestaurarBloqueio() {
     localStorage.removeItem(CHAVE_DESBLOQUEIO)
     setDesbloqueado(false)
+
+    await Promise.allSettled(demandas.map((d) => atualizarDesbloqueioDemanda(d.id, false)))
   }
 
   const recomendacoesFiltradas = apenasDestaques
@@ -76,12 +92,7 @@ export default function PainelRecomendacoes({
           <button
             type="button"
             onClick={() => setApenasDestaques((v) => !v)}
-            className={[
-              'inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all',
-              apenasDestaques
-                ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-sm ring-1 ring-amber-300'
-                : 'border-brand-200 bg-surface text-ink-700 hover:bg-brand-50',
-            ].join(' ')}
+            className={apenasDestaques ? 'btn btn-destaque btn-sm' : 'btn btn-secundario btn-sm'}
             aria-pressed={apenasDestaques}
           >
             <span>{apenasDestaques ? 'Apenas Destaques (Ativo)' : 'Filtrar Destaques'}</span>
@@ -136,12 +147,7 @@ export default function PainelRecomendacoes({
             <button
               type="button"
               onClick={() => setApenasDestaques((v) => !v)}
-              className={[
-                'inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all',
-                apenasDestaques
-                  ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-sm ring-1 ring-amber-300'
-                  : 'border-brand-200 bg-surface text-ink-700 hover:bg-brand-50',
-              ].join(' ')}
+              className={apenasDestaques ? 'btn btn-destaque btn-sm' : 'btn btn-secundario btn-sm'}
               aria-pressed={apenasDestaques}
             >
               <span>{apenasDestaques ? 'Apenas Destaques (Ativo)' : 'Filtrar Destaques'}</span>
@@ -245,101 +251,67 @@ export default function PainelRecomendacoes({
 
       {/* Lista de Cards de Startups Recomendadas */}
       {!carregando && recomendacoesFiltradas.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {recomendacoesFiltradas.map(({ startup, demanda, motivos, scoreCompatibilidade, emDestaque }, index) => {
+        <div className="grid gap-x-6 gap-y-10 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+          {recomendacoesFiltradas.map(({ startup, demanda, scoreCompatibilidade, emDestaque }, index) => {
             const estaBloqueado = !desbloqueado && index >= LIMITE_GRATUITO
 
             return (
-              <div
+              <article
                 key={`${demanda.id}-${startup.id}`}
                 className={[
-                  'group relative flex flex-col justify-between rounded-2xl bg-surface p-5 shadow-sm transition-all',
+                  'group relative flex h-full flex-col justify-between rounded-lg text-left transition-all duration-300',
+                  'shadow-[0_25px_50px_-15px_rgba(50,50,93,0.2),0_15px_30px_-20px_rgba(0,0,0,0.22)]',
                   emDestaque
-                    ? 'ring-2 ring-amber-400 bg-gradient-to-b from-amber-50/30 to-surface shadow-md'
-                    : 'hover:-translate-y-0.5 hover:shadow-md',
-                  estaBloqueado ? 'overflow-hidden select-none' : '',
+                    ? 'border-2 border-amber-300 bg-gradient-to-b from-amber-50/20 to-surface ring-1 ring-amber-200'
+                    : 'bg-surface hover:-translate-y-1',
+                  estaBloqueado ? 'select-none' : '',
                 ].join(' ')}
               >
                 {/* Camada borrada para cards bloqueados pelo paywall */}
-                <div className={estaBloqueado ? 'blur-sm pointer-events-none opacity-40' : ''}>
-                  {/* Identificação da startup */}
-                  <div className="flex items-start gap-3">
-                    <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-600 to-accent-600 font-display text-sm font-bold text-white shadow-sm">
-                      {startup.initials || startup.name.slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <h3 className="truncate font-display text-base font-bold text-ink-900 group-hover:text-brand-700">
-                          {estaBloqueado ? 'Startup Confidencial' : startup.name}
-                        </h3>
-                        {scoreCompatibilidade && (
-                          <span className="shrink-0 rounded-full bg-accent-100 px-2 py-0.5 text-[10px] font-bold text-accent-700">
-                            {scoreCompatibilidade}%
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-ink-500">
-                        {startup.city}, {startup.state} • {startup.stage === 'scaling' ? 'Escala' : 'Tração'}
-                      </p>
+                <div className={estaBloqueado ? 'flex flex-1 flex-col blur-sm pointer-events-none opacity-40' : 'flex flex-1 flex-col'}>
+                  {/* Faixa superior flutuante com gradiente */}
+                  <div className="relative -top-5 flex h-24 justify-center px-3">
+                    <div
+                      className={[
+                        'relative flex h-28 w-[92%] items-start justify-end overflow-hidden rounded-lg p-4 shadow-[0_8px_24px_rgba(149,157,165,0.25)] transition-all duration-500 group-hover:scale-[1.02]',
+                        emDestaque
+                          ? 'bg-gradient-to-br from-amber-100 via-amber-50 to-brand-100'
+                          : 'bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100',
+                      ].join(' ')}
+                    >
+                      {!estaBloqueado && <CapaSobreGradiente tipo="startup" id={startup.id} />}
+                      {emDestaque && (
+                        <span className="relative inline-flex items-center gap-1 rounded-full bg-amber-100/95 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900 ring-1 ring-amber-300">
+                          Destaque
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  {/* Badge de Destaque / Patrocinado (Monetização Startup) */}
-                  {emDestaque && (
-                    <div className="mt-2.5 flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400/20 to-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 ring-1 ring-amber-400/50">
-                        ⭐ Destaque Patrocinado
-                      </span>
+                  {/* Nome, compatibilidade e localização */}
+                  <div className="px-6 pb-4 pt-1">
+                    <div className="flex items-center justify-between gap-2">
+                      {!estaBloqueado && (
+                        <AvatarDePerfil tipo="startup" id={startup.id} nome={startup.name} className="size-10 text-sm" />
+                      )}
+                      <h3 className="min-w-0 flex-1 truncate font-display text-lg font-medium text-ink-900 group-hover:text-brand-700">
+                        {estaBloqueado ? 'Startup Confidencial' : startup.name}
+                      </h3>
+                      {scoreCompatibilidade && (
+                        <span className="shrink-0 rounded-full bg-brand-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                          {scoreCompatibilidade}% de compatibilidade
+                        </span>
+                      )}
                     </div>
-                  )}
-
-                  {/* Descrição resumida */}
-                  <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-ink-600">
-                    {estaBloqueado ? 'Descrição detalhada e serviços protegidos pelo plano gratuito. Desbloqueie para visualizar.' : (startup.description || startup.tagline)}
-                  </p>
-
-                  {/* Demanda vinculada */}
-                  <div className="mt-3 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[11px] text-ink-700">
-                    <span className="text-ink-500">Demanda associada:</span>
-                    <p className="truncate font-medium text-brand-800">{demanda.titulo}</p>
-                  </div>
-
-                  {/* Motivos de afinidade / tags */}
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {motivos.map((motivo) => (
-                      <span
-                        key={motivo}
-                        className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-medium text-brand-800 ring-1 ring-brand-200"
-                      >
-                        {motivo}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Serviços & Tecnologias */}
-                  <div className="mt-3 flex flex-wrap gap-1 border-t border-gray-100 pt-2.5">
-                    {startup.services.slice(0, 2).map((srv) => (
-                      <span
-                        key={srv}
-                        className="rounded-md bg-surface-2 px-2 py-0.5 text-[10px] text-ink-600"
-                      >
-                        {srv}
-                      </span>
-                    ))}
-                    {startup.technologies.slice(0, 2).map((tec) => (
-                      <span
-                        key={tec}
-                        className="rounded-md bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700"
-                      >
-                        {tec}
-                      </span>
-                    ))}
+                    <p className="mt-0.5 truncate text-xs text-ink-500">
+                      {startup.city}, {startup.state}
+                    </p>
                   </div>
                 </div>
 
                 {/* Overlay de Bloqueio se o card estiver além do limite gratuito */}
                 {estaBloqueado ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl bg-white/70 backdrop-blur-[2px] p-4 text-center">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-white/70 p-4 text-center backdrop-blur-[2px]">
                     <div className="grid size-9 place-items-center rounded-full bg-brand-100 text-brand-700 shadow-sm">
                       🔒
                     </div>
@@ -352,24 +324,24 @@ export default function PainelRecomendacoes({
                     <button
                       type="button"
                       onClick={() => setModalDesbloqueio(true)}
-                      className="mt-3 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-brand-700"
+                      className="btn btn-primario btn-sm mt-3"
                     >
                       Desbloquear
                     </button>
                   </div>
                 ) : (
                   /* Botão Ver perfil normal */
-                  <div className="mt-5 border-t border-gray-100 pt-3">
+                  <div className="border-t border-gray-100 px-6 pb-5 pt-3">
                     <button
                       type="button"
                       onClick={() => onVerPerfil(startup, demanda.id)}
-                      className="flex w-full items-center justify-center rounded-xl bg-brand-50 px-4 py-2 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white"
+                      className="btn btn-secundario btn-sm w-full"
                     >
                       Ver perfil completo
                     </button>
                   </div>
                 )}
-              </div>
+              </article>
             )
           })}
 
@@ -377,9 +349,6 @@ export default function PainelRecomendacoes({
           {precisaDePaywall && (
             <div className="col-span-full mt-4 flex flex-col items-center justify-between gap-4 rounded-2xl border-2 border-dashed border-accent-300 bg-gradient-to-r from-brand-50/90 via-surface to-accent-50/90 p-6 text-center shadow-md sm:flex-row sm:text-left sm:p-8">
               <div className="flex items-center gap-4">
-                <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-tr from-brand-600 to-accent-600 text-white shadow-sm">
-                  <SparklesIcon className="size-6" />
-                </div>
                 <div>
                   <h3 className="font-display text-base font-bold text-ink-900 sm:text-lg">
                     Desbloqueie a lista completa de startups recomendadas
@@ -393,7 +362,7 @@ export default function PainelRecomendacoes({
               <button
                 type="button"
                 onClick={() => setModalDesbloqueio(true)}
-                className="shrink-0 rounded-full bg-gradient-to-r from-brand-600 to-accent-600 px-6 py-2.5 text-xs font-bold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
+                className="btn btn-primario shrink-0"
               >
                 Desbloquear lista completa
               </button>
@@ -420,9 +389,6 @@ export default function PainelRecomendacoes({
           <div className="relative z-10 w-full max-w-lg rounded-2xl bg-surface p-6 shadow-2xl ring-1 ring-brand-100 sm:p-8">
             <div className="flex items-start justify-between border-b border-brand-100 pb-4">
               <div className="flex items-center gap-2.5">
-                <div className="grid size-10 place-items-center rounded-xl bg-gradient-to-tr from-brand-600 to-accent-600 text-white shadow-sm">
-                  <SparklesIcon className="size-5" />
-                </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-accent-600">
                     Monetização & Acesso Pro
@@ -479,14 +445,14 @@ export default function PainelRecomendacoes({
               <button
                 type="button"
                 onClick={() => setModalDesbloqueio(false)}
-                className="rounded-xl px-4 py-2 text-xs font-medium text-ink-600 hover:bg-brand-50"
+                className="btn btn-fantasma btn-sm"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmarDesbloqueio}
-                className="rounded-xl bg-gradient-to-r from-brand-600 to-accent-600 px-5 py-2 text-xs font-bold text-white shadow-md transition-all hover:opacity-95"
+                className="btn btn-primario btn-sm"
               >
                 Confirmar Desbloqueio
               </button>

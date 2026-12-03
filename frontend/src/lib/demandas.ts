@@ -169,27 +169,142 @@ function extrairOrcamento(valor1: unknown, valor2: unknown): number | undefined 
   return undefined
 }
 
-export async function buscarDemandasDisponiveis(): Promise<DemandaPublica[]> {
+const cacheNomesEmpresas = new Map<string, string>()
+const cacheNomesStartups = new Map<string, string>()
+
+async function resolverNomeEmpresa(companyId: string, nomeInline?: string): Promise<string> {
+  const inline = nomeInline?.trim()
+  if (inline) {
+    cacheNomesEmpresas.set(companyId, inline)
+    return inline
+  }
+  const emCache = cacheNomesEmpresas.get(companyId)
+  if (emCache) return emCache
+  if (!ehUuidReal(companyId)) return 'Empresa Parceira'
   try {
-    // Tenta endpoint geral de demandas caso o backend venha a expor
-    const { data } = await api.get<any[]>('/demand')
-    if (Array.isArray(data) && data.length > 0) {
-      return data.map((item) => ({
-        id: item.id,
-        company_id: item.company_id || '',
-        titulo: item.titulo ?? item.title ?? '',
-        descricao: item.descricao ?? item.description ?? '',
-        segmento: item.segmento ?? '',
-        servicos: extrairListaTexto(item.servicos, item.services),
-        tecnologias: extrairListaTexto(item.tecnologias, item.technologies),
-        status: item.status ?? item.demand_status ?? 'aberta',
-        orcamento: extrairOrcamento(item.orcamento, item.budget),
-        created_at: item.created_at ?? new Date().toISOString(),
-        empresa_nome: item.empresa_nome ?? item.company_name ?? 'Empresa Parceira',
-      }))
+    const resp = await api.get<{ name?: string }>(`/company/${companyId}`)
+    const nome = resp?.data?.name?.trim()
+    if (nome) {
+      cacheNomesEmpresas.set(companyId, nome)
+      return nome
     }
   } catch {
-    // Backend ainda não tem /api/demand público exposto
+    // Fallback
+  }
+  return 'Empresa Parceira'
+}
+
+async function resolverNomeStartup(startupId: string, nomeInline?: string): Promise<string> {
+  const inline = nomeInline?.trim()
+  if (inline) {
+    cacheNomesStartups.set(startupId, inline)
+    return inline
+  }
+  const emCache = cacheNomesStartups.get(startupId)
+  if (emCache) return emCache
+  if (!ehUuidReal(startupId)) return 'Startup parceira'
+  try {
+    const resp = await api.get<{ name?: string }>(`/startup/${startupId}`)
+    const nome = resp?.data?.name?.trim()
+    if (nome) {
+      cacheNomesStartups.set(startupId, nome)
+      return nome
+    }
+  } catch {
+    // Fallback
+  }
+  return 'Startup parceira'
+}
+
+async function carregarTagsDaDemanda(demandId: string): Promise<{
+  segmento: string
+  servicos: string[]
+  tecnologias: string[]
+}> {
+  const [segs, servs, techs] = await Promise.all(
+    (['segment', 'service', 'technology'] as const).map(async (recurso) => {
+      try {
+        const resp = await api.get<Array<{ name?: string }>>(`/company/demand/${demandId}/${recurso}`)
+        const lista = resp?.data
+        return Array.isArray(lista) ? lista.map((x) => x.name ?? '').filter(Boolean) : []
+      } catch {
+        return []
+      }
+    }),
+  )
+  return {
+    segmento: segs[0] ?? '',
+    servicos: servs,
+    tecnologias: techs,
+  }
+}
+
+export async function buscarDemandasDisponiveis(filtros?: {
+  q?: string
+  segment?: string
+  service?: string
+  technology?: string
+  min_budget?: number
+  max_budget?: number
+}): Promise<DemandaPublica[]> {
+  try {
+    const params: Record<string, unknown> = {
+      limit: 50,
+      offset: 0,
+      status: 'open',
+      ...(filtros?.q ? { q: filtros.q } : {}),
+      ...(filtros?.segment ? { segment: filtros.segment } : {}),
+      ...(filtros?.service ? { service: filtros.service } : {}),
+      ...(filtros?.technology ? { technology: filtros.technology } : {}),
+      ...(filtros?.min_budget !== undefined ? { min_budget: filtros.min_budget } : {}),
+      ...(filtros?.max_budget !== undefined ? { max_budget: filtros.max_budget } : {}),
+    }
+
+    const resp = await api.get<any[]>('/company/demand/browse', { params })
+    const data = resp?.data
+    if (Array.isArray(data)) {
+      const enriquecidas = await Promise.all(
+        data.map(async (item) => {
+          const temTagsInline =
+            (Array.isArray(item.segments) && item.segments.length > 0) ||
+            (Array.isArray(item.services) && item.services.length > 0) ||
+            (Array.isArray(item.technologies) && item.technologies.length > 0) ||
+            Boolean(item.segmento)
+
+          const tags = temTagsInline
+            ? {
+                segmento:
+                  item.segmento ??
+                  (Array.isArray(item.segments) && item.segments[0]?.name ? item.segments[0].name : ''),
+                servicos: extrairListaTexto(item.servicos, item.services),
+                tecnologias: extrairListaTexto(item.tecnologias, item.technologies),
+              }
+            : await carregarTagsDaDemanda(item.id)
+
+          const empresaNome = await resolverNomeEmpresa(
+            item.company_id || '',
+            item.empresa_nome ?? item.company_name,
+          )
+
+          return {
+            id: item.id,
+            company_id: item.company_id || '',
+            titulo: item.titulo ?? item.title ?? '',
+            descricao: item.descricao ?? item.description ?? '',
+            segmento: tags.segmento,
+            servicos: tags.servicos,
+            tecnologias: tags.tecnologias,
+            status: (item.status ?? item.demand_status ?? 'aberta') as StatusDemanda,
+            orcamento: extrairOrcamento(item.orcamento, item.budget),
+            created_at: item.created_at ?? new Date().toISOString(),
+            empresa_nome: empresaNome,
+          }
+        }),
+      )
+      return enriquecidas
+    }
+  } catch {
+    // Fallback para cache local apenas se o backend estiver indisponível
   }
 
   return obterDemandasPublicas()
@@ -198,7 +313,8 @@ export async function buscarDemandasDisponiveis(): Promise<DemandaPublica[]> {
 /**
  * GET /api/company/:companyId/demand?limit=&offset=
  *
- * Lista as demandas da empresa cadastradas no backend, de forma paginada.
+ * Lista as demandas da empresa cadastradas no backend, de forma paginada,
+ * enriquecidas com as tags associadas no PostgreSQL.
  */
 export async function listarDemandas(
   companyId: string,
@@ -216,29 +332,46 @@ export async function listarDemandas(
     return []
   }
 
-  const resultado = data.map((item) => {
-    // Normaliza status do backend Gleam ('open' -> 'aberta', 'closed' -> 'encerrada', 'canceled' -> 'encerrada')
-    let statusNormalizado: StatusDemanda = 'aberta'
-    const statusBruto = item.status || item.demand_status
-    if (statusBruto === 'closed' || statusBruto === 'canceled' || statusBruto === 'encerrada') {
-      statusNormalizado = 'encerrada'
-    } else if (statusBruto === 'em_andamento') {
-      statusNormalizado = 'em_andamento'
-    }
+  const resultado = await Promise.all(
+    data.map(async (item) => {
+      let statusNormalizado: StatusDemanda = 'aberta'
+      const statusBruto = item.status || item.demand_status
+      if (statusBruto === 'closed' || statusBruto === 'canceled' || statusBruto === 'encerrada') {
+        statusNormalizado = 'encerrada'
+      } else if (statusBruto === 'em_andamento') {
+        statusNormalizado = 'em_andamento'
+      }
 
-    return {
-      id: item.id,
-      company_id: item.company_id || companyId,
-      titulo: item.titulo ?? item.title ?? '',
-      descricao: item.descricao ?? item.description ?? '',
-      segmento: item.segmento ?? (Array.isArray(item.segments) && item.segments[0]?.name ? item.segments[0].name : ''),
-      servicos: extrairListaTexto(item.servicos, item.services),
-      tecnologias: extrairListaTexto(item.tecnologias, item.technologies),
-      orcamento: extrairOrcamento(item.orcamento, item.budget),
-      status: statusNormalizado,
-      created_at: item.created_at ?? new Date().toISOString(),
-    }
-  })
+      const temTagsInline =
+        (Array.isArray(item.segments) && item.segments.length > 0) ||
+        (Array.isArray(item.services) && item.services.length > 0) ||
+        (Array.isArray(item.technologies) && item.technologies.length > 0) ||
+        Boolean(item.segmento)
+
+      const tags = temTagsInline
+        ? {
+            segmento:
+              item.segmento ??
+              (Array.isArray(item.segments) && item.segments[0]?.name ? item.segments[0].name : ''),
+            servicos: extrairListaTexto(item.servicos, item.services),
+            tecnologias: extrairListaTexto(item.tecnologias, item.technologies),
+          }
+        : await carregarTagsDaDemanda(item.id)
+
+      return {
+        id: item.id,
+        company_id: item.company_id || companyId,
+        titulo: item.titulo ?? item.title ?? '',
+        descricao: item.descricao ?? item.description ?? '',
+        segmento: tags.segmento,
+        servicos: tags.servicos,
+        tecnologias: tags.tecnologias,
+        orcamento: extrairOrcamento(item.orcamento, item.budget),
+        status: statusNormalizado,
+        created_at: item.created_at ?? new Date().toISOString(),
+      }
+    }),
+  )
 
   for (const d of resultado) {
     salvarDemandaPublica(d)
@@ -252,6 +385,51 @@ export async function listarDemandas(
  *
  * Cria uma nova demanda da empresa no backend.
  */
+function normalizarStatusParaBackend(status?: StatusDemanda): string | undefined {
+  if (!status) return undefined
+  if (status === 'aberta' || status === 'open') return 'open'
+  if (status === 'encerrada' || status === 'closed') return 'closed'
+  if (status === 'cancelada' || status === 'canceled') return 'canceled'
+  return status
+}
+
+function erroEntidadeAusente(err: unknown): boolean {
+  if (!axios.isAxiosError(err) || err.response?.status !== 404) return false
+  const dados = err.response?.data
+  if (typeof dados === 'string') return dados.includes('was not found')
+  return Boolean(dados?.message?.includes('was not found'))
+}
+
+function temAssociacoesNoPayload(payload: Record<string, unknown>): boolean {
+  return (
+    (payload.segments as string[]).length > 0 ||
+    (payload.services as string[]).length > 0 ||
+    (payload.technologies as string[]).length > 0 ||
+    (payload.expertises as string[]).length > 0
+  )
+}
+
+async function sincronizarCamposExtrasDemanda(
+  demandaId: string,
+  orcamento: number | undefined,
+  statusBackend: string | undefined,
+): Promise<void> {
+  if (orcamento === 0) {
+    try {
+      await api.delete(`/company/demand/${demandaId}/budget`)
+    } catch {
+      // Silencioso se a remoção falhar
+    }
+  }
+  if (statusBackend) {
+    try {
+      await api.patch(`/company/demand/${demandaId}/status`, { status: statusBackend })
+    } catch {
+      // Rota de status pode não estar disponível
+    }
+  }
+}
+
 export async function criarDemanda(
   companyId: string,
   dados: CriarDemandaPayload,
@@ -259,8 +437,6 @@ export async function criarDemanda(
   const tituloLimpo = dados.titulo.trim()
   const descricaoLimpa = dados.descricao.trim()
 
-  // Coleta apenas UUIDs reais do catálogo (filtrando UUIDs sintéticos de fallback do cliente,
-  // pois eles não existem no banco de dados e causariam violação de chave estrangeira 404)
   const segmentosUuid = (dados.segmentIds ?? [])
     .concat(ehUuidReal(dados.segmento) ? [dados.segmento] : [])
     .filter(ehUuidReal)
@@ -274,24 +450,22 @@ export async function criarDemanda(
     .filter(ehUuidReal)
 
   const expertisesUuid = (dados.expertiseIds ?? []).filter(ehUuidReal)
+  const statusBackend = normalizarStatusParaBackend(dados.status) ?? 'open'
 
-  let statusBackend = 'open'
-  if (dados.status === 'closed' || dados.status === 'encerrada') {
-    statusBackend = 'closed'
-  } else if (dados.status === 'canceled' || dados.status === 'cancelada') {
-    statusBackend = 'canceled'
-  }
+  const orcamentoPositivo =
+    typeof dados.orcamento === 'number' && Number.isFinite(dados.orcamento) && dados.orcamento > 0
+      ? dados.orcamento
+      : undefined
 
   const payload: Record<string, unknown> = {
-    // Campos esperados pelo backend Gleam
     title: tituloLimpo,
     description: descricaoLimpa,
     status: statusBackend,
+    ...(orcamentoPositivo !== undefined ? { budget: orcamentoPositivo } : {}),
     segments: Array.from(new Set(segmentosUuid)),
     services: Array.from(new Set(servicosUuid)),
     expertises: Array.from(new Set(expertisesUuid)),
     technologies: Array.from(new Set(tecnologiasUuid)),
-    // Campos legados para compatibilidade
     titulo: tituloLimpo,
     descricao: descricaoLimpa,
     segmento: dados.segmento,
@@ -304,33 +478,18 @@ export async function criarDemanda(
     const { data } = await api.post<any>(`/company/${companyId}/demand`, payload)
     item = data.demand ?? data
   } catch (err: unknown) {
-    const isMissingEntity =
-      axios.isAxiosError(err) &&
-      err.response?.status === 404 &&
-      (typeof err.response?.data === 'string'
-        ? err.response.data.includes('was not found')
-        : Boolean(err.response?.data?.message?.includes('was not found')))
-
-    const temAssociacoes =
-      (payload.segments as string[]).length > 0 ||
-      (payload.services as string[]).length > 0 ||
-      (payload.technologies as string[]).length > 0 ||
-      (payload.expertises as string[]).length > 0
-
-    if (isMissingEntity && temAssociacoes) {
-      // Se alguma entidade do catálogo não existe no banco de dados, cria a demanda sem as associações que falharam
-      const payloadLimpo = {
-        ...payload,
-        segments: [],
-        services: [],
-        technologies: [],
-        expertises: [],
-      }
-      const { data } = await api.post<any>(`/company/${companyId}/demand`, payloadLimpo)
-      item = data.demand ?? data
-    } else {
+    if (!erroEntidadeAusente(err) || !temAssociacoesNoPayload(payload)) {
       throw err
     }
+    const payloadLimpo = {
+      ...payload,
+      segments: [],
+      services: [],
+      technologies: [],
+      expertises: [],
+    }
+    const { data } = await api.post<any>(`/company/${companyId}/demand`, payloadLimpo)
+    item = data.demand ?? data
   }
 
   const novaDemanda: Demanda = {
@@ -373,13 +532,10 @@ export async function atualizarDemanda(
   const tituloLimpo = dados.titulo?.trim()
   const descricaoLimpa = dados.descricao?.trim()
 
-  let statusBackend: string | undefined = undefined
-  if (dados.status) {
-    if (dados.status === 'aberta') statusBackend = 'open'
-    else if (dados.status === 'encerrada') statusBackend = 'closed'
-    else if (dados.status === 'cancelada') statusBackend = 'canceled'
-    else statusBackend = dados.status
-  }
+  const statusBackend = normalizarStatusParaBackend(dados.status)
+
+  const budgetParaEnvio =
+    typeof dados.orcamento === 'number' && dados.orcamento > 0 ? dados.orcamento : undefined
 
   const payload: Record<string, unknown> = {
     title: tituloLimpo,
@@ -389,12 +545,14 @@ export async function atualizarDemanda(
     segmento: dados.segmento,
     servicos: dados.servicos,
     tecnologias: dados.tecnologias,
-    ...(dados.orcamento !== undefined ? { orcamento: dados.orcamento } : {}),
+    ...(budgetParaEnvio !== undefined ? { budget: budgetParaEnvio } : {}),
     ...(statusBackend ? { status: statusBackend } : {}),
   }
 
   const { data } = await api.patch<any>(`/company/demand/${demandaId}`, payload)
   const item = data?.demand ?? data ?? {}
+
+  await sincronizarCamposExtrasDemanda(demandaId, dados.orcamento, statusBackend)
 
   const atualizada: Demanda = {
     id: item.id ?? demandaId,
@@ -404,7 +562,7 @@ export async function atualizarDemanda(
     segmento: dados.segmento ?? '',
     servicos: dados.servicos ?? [],
     tecnologias: dados.tecnologias ?? [],
-    orcamento: dados.orcamento ?? item.orcamento,
+    orcamento: dados.orcamento ?? extrairOrcamento(item.orcamento, item.budget),
     status: (item.status || item.demand_status || dados.status || 'aberta') as StatusDemanda,
     created_at: item.created_at ?? new Date().toISOString(),
   }
@@ -439,23 +597,24 @@ export async function listarConvites(companyId: string): Promise<ConviteReuniao[
       params: { limit: 50, offset: 0 },
     })
     if (Array.isArray(data)) {
-      return data.map((c) => ({
-        id: `${c.company}-${c.startup}`,
-        company_id: c.company,
-        startup_id: c.startup,
-        startup_nome: c.startup_name ?? 'Startup parceira',
-        status: c.status === 'accepted' ? 'aceito' : c.status === 'declined' ? 'recusado' : 'pendente',
-        created_at: c.created_at ?? new Date().toISOString(),
-      }))
+      return Promise.all(
+        data.map(async (c) => {
+          let status: 'aceito' | 'recusado' | 'pendente' = 'pendente'
+          if (c.status === 'accepted') status = 'aceito'
+          else if (c.status === 'declined') status = 'recusado'
+          return {
+            id: `${c.company}-${c.startup}`,
+            company_id: c.company,
+            startup_id: c.startup,
+            startup_nome: await resolverNomeStartup(c.startup, c.startup_name),
+            status,
+            created_at: c.created_at ?? new Date().toISOString(),
+          }
+        }),
+      )
     }
   } catch {
-    // Tenta rota legada /meetings caso seja ambiente de mock
-    try {
-      const { data } = await api.get<ConviteReuniao[]>(`/company/${companyId}/meetings`)
-      return data
-    } catch {
-      return []
-    }
+    return []
   }
   return []
 }
@@ -469,39 +628,26 @@ export async function enviarConviteReuniao(
   companyId: string,
   dados: EnviarConvitePayload,
 ): Promise<ConviteReuniao> {
-  try {
-    const { data } = await api.post<any>(`/company/${companyId}/connection`, {
-      startup: dados.startupId,
-    })
-    const statusNormalizado =
-      data?.status === 'accepted'
-        ? 'aceito'
-        : data?.status === 'declined'
-          ? 'recusado'
-          : 'pendente'
+  const { data } = await api.post<any>(`/company/${companyId}/connection`, {
+    startup: dados.startupId,
+  })
+  const statusNormalizado =
+    data?.status === 'accepted'
+      ? 'aceito'
+      : data?.status === 'declined'
+        ? 'recusado'
+        : 'pendente'
 
-    return {
-      id: `${companyId}-${dados.startupId}`,
-      company_id: companyId,
-      startup_id: dados.startupId,
-      startup_nome: dados.startupNome,
-      demanda_id: dados.demandaId,
-      demanda_titulo: dados.demandaTitulo,
-      mensagem: dados.mensagem?.trim(),
-      status: statusNormalizado,
-      created_at: data?.created_at ?? new Date().toISOString(),
-    }
-  } catch {
-    // Fallback legado /meetings
-    const payload = {
-      startup_id: dados.startupId,
-      startup_nome: dados.startupNome,
-      demanda_id: dados.demandaId,
-      demanda_titulo: dados.demandaTitulo,
-      mensagem: dados.mensagem?.trim(),
-    }
-    const { data } = await api.post<ConviteReuniao>(`/company/${companyId}/meetings`, payload)
-    return data
+  return {
+    id: `${companyId}-${dados.startupId}`,
+    company_id: companyId,
+    startup_id: dados.startupId,
+    startup_nome: dados.startupNome,
+    demanda_id: dados.demandaId,
+    demanda_titulo: dados.demandaTitulo,
+    mensagem: dados.mensagem?.trim(),
+    status: statusNormalizado,
+    created_at: data?.created_at ?? new Date().toISOString(),
   }
 }
 
@@ -570,7 +716,7 @@ export function calcularRecomendacoes(
       }
 
       if (startup.emDestaque) {
-        motivos.unshift('⭐ Startup em Destaque (Patrocinada)')
+        motivos.unshift('Startup em Destaque (Patrocinada)')
       }
 
       // Se houver qualquer afinidade relevante, adiciona à lista
@@ -667,6 +813,9 @@ export async function candidatarADemanda(
 
   const { data } = await api.post<CandidaturaDemanda>(`/startup/${startupId}/application`, {
     demand: demandId,
+    ...(tipoProposta ? { tipo_proposta: tipoProposta } : {}),
+    ...(valorProposto !== undefined ? { proposed_budget: valorProposto, valor_proposto: valorProposto } : {}),
+    ...(justificativa ? { justification: justificativa, justificativa } : {}),
   })
 
   // Registra metadados de proposta de valor para acompanhamento e negociação
@@ -744,4 +893,109 @@ export async function responderCandidaturaDemanda(
     { status },
   )
   return data
+}
+
+export type CandidaturaStartupItem = {
+  demand: string
+  startup: string
+  status: 'pending' | 'accepted' | 'declined'
+  created_at: string
+  updated_at: string
+  demand_title?: string
+  company_name?: string
+  budget?: number
+  proposed_budget?: number
+  justification?: string
+}
+
+/**
+ * GET /api/startup/:id/application
+ *
+ * Lista todas as candidaturas enviadas pela startup com fallback vazio caso a rota
+ * ainda não esteja disponível no backend.
+ */
+export async function listarCandidaturasStartupAPI(
+  startupId: string,
+): Promise<CandidaturaStartupItem[]> {
+  try {
+    const { data } = await api.get<CandidaturaStartupItem[]>(`/startup/${startupId}/application`)
+    if (!Array.isArray(data)) return []
+
+    const propostas = obterPropostasArmazenadas()
+    return await Promise.all(
+      data.map(async (item) => {
+        const meta = propostas[`${item.demand}-${startupId}`]
+        let demandTitle = item.demand_title
+        let companyName = item.company_name
+        let budget = item.budget
+
+        if (!demandTitle && ehUuidReal(item.demand)) {
+          try {
+            const resp = await api.get<any>(`/company/demand/${item.demand}`)
+            demandTitle = resp?.data?.title ?? resp?.data?.titulo
+            budget = extrairOrcamento(resp?.data?.orcamento, resp?.data?.budget)
+            if (resp?.data?.company_id) {
+              companyName = await resolverNomeEmpresa(resp.data.company_id, resp.data.company_name)
+            }
+          } catch {
+            // Silencioso
+          }
+        }
+
+        return {
+          ...item,
+          demand_title: demandTitle ?? 'Demanda',
+          company_name: companyName ?? 'Empresa Parceira',
+          budget,
+          proposed_budget: item.proposed_budget ?? meta?.valor_proposto,
+          justification: item.justification ?? meta?.justificativa,
+        }
+      }),
+    )
+  } catch {
+    return []
+  }
+}
+
+/**
+ * GET /api/company/demand/:id/recommendations
+ *
+ * Tenta obter o ranking de recomendações calculado pelo backend.
+ * Retorna `null` caso o endpoint ainda não exista (404), permitindo fallback ao cálculo local enriquecido.
+ */
+export async function buscarRecomendacoesDemandaAPI(
+  demanda: Demanda,
+): Promise<Recomendacao[] | null> {
+  try {
+    const { data } = await api.get<any[]>(`/company/demand/${demanda.id}/recommendations`)
+    if (!Array.isArray(data)) return null
+    return data.map((item) => ({
+      startup: item.startup ?? item,
+      demanda,
+      score: typeof item.score === 'number' ? item.score : 0,
+      motivos: Array.isArray(item.reasons ?? item.motivos) ? (item.reasons ?? item.motivos) : [],
+    }))
+  } catch {
+    return null
+  }
+}
+
+export async function buscarStatusDesbloqueioEmpresa(companyId: string): Promise<boolean | null> {
+  try {
+    const { data } = await api.get<{ unlocked?: boolean }>(`/company/${companyId}/unlock`)
+    return typeof data?.unlocked === 'boolean' ? data.unlocked : null
+  } catch {
+    return null
+  }
+}
+
+export async function atualizarDesbloqueioDemanda(
+  demandaId: string,
+  unlocked: boolean,
+): Promise<boolean> {
+  const { data } = await api.patch<{ unlocked_full_list?: boolean }>(
+    `/company/demand/${demandaId}/unlock`,
+    { unlocked_full_list: unlocked },
+  )
+  return Boolean(data?.unlocked_full_list ?? unlocked)
 }

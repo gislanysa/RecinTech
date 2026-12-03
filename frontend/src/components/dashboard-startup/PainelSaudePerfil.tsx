@@ -126,7 +126,7 @@ export default function PainelSaudePerfil({
           )}
 
           <div className="mt-4">
-            <Botao to={ROTA_EDITAR_PERFIL} id="btn-editar-perfil">
+            <Botao variante="secundario" to={ROTA_EDITAR_PERFIL} id="btn-editar-perfil">
               Ver meu perfil
             </Botao>
           </div>

@@ -75,8 +75,9 @@ export default function TermosDeUso() {
           ]}
         />
         <Destaque>
-          A edição dos dados cadastrais ainda não está disponível na interface. Se precisar
-          corrigir alguma informação, fale com a equipe pelo repositório do projeto.
+          Você pode atualizar os dados do seu perfil a qualquer momento na área{' '}
+          <strong>Meu perfil</strong> do seu painel. Para exclusão definitiva da conta ou dúvidas
+          cadastrais, utilize o painel Seus dados ou o repositório oficial do projeto.
         </Destaque>
       </SecaoLegal>
 

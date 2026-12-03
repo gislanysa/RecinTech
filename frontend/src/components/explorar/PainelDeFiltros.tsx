@@ -28,9 +28,10 @@ export default function PainelDeFiltros({ filtros, setFiltros, cidades, onLimpar
 
   return (
     <div className="space-y-1">
-      <div className="border-b border-brand-100 py-3">
+      <div className="py-3">
         <ToggleLinha
-          rotulo="⭐ Apenas em destaque"
+          rotulo="Apenas em destaque"
+          descricao="Mostra só os perfis em destaque"
           marcado={filtros.apenasDestaque}
           onChange={(v) => setFiltros({ ...filtros, apenasDestaque: v })}
         />
@@ -93,7 +94,7 @@ export default function PainelDeFiltros({ filtros, setFiltros, cidades, onLimpar
         <button
           type="button"
           onClick={onLimpar}
-          className="w-full rounded-xl px-4 py-2.5 text-sm font-medium text-ink-500 transition-colors hover:bg-brand-50 hover:text-ink-700"
+          className="btn btn-fantasma w-full"
         >
           Limpar filtros
         </button>
@@ -191,18 +192,51 @@ function ChipFiltro({ ativo, onClick, children }: { ativo: boolean; onClick: () 
   )
 }
 
-function ToggleLinha({ rotulo, marcado, onChange }: { rotulo: string; marcado: boolean; onChange: (v: boolean) => void }) {
+function ToggleLinha({
+  rotulo,
+  descricao,
+  marcado,
+  onChange,
+}: {
+  rotulo: string
+  descricao?: string
+  marcado: boolean
+  onChange: (v: boolean) => void
+}) {
+  // Sem descrição, é a linha simples usada nos filtros de atendimento.
+  if (!descricao) {
+    return (
+      <label className="flex cursor-pointer items-center justify-between gap-3">
+        <span className="text-sm text-ink-500">{rotulo}</span>
+        <span className="relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors" data-marcado={marcado}>
+          <input
+            type="checkbox"
+            checked={marcado}
+            onChange={(e) => onChange(e.target.checked)}
+            className="peer sr-only"
+          />
+          <span className="absolute inset-0 rounded-full bg-brand-200 transition-colors peer-checked:bg-brand-600" />
+          <span className="relative size-4 translate-x-1 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+        </span>
+      </label>
+    )
+  }
+
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3">
-      <span className="text-sm text-ink-500">{rotulo}</span>
-      <span className="relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors" data-marcado={marcado}>
+    // Cartão próprio: separa este atalho da lista de checkboxes e acende em coral quando ligado.
+    <label className="relative flex cursor-pointer items-center justify-between gap-3 rounded-card border border-brand-200 bg-brand-50 px-4 py-3 transition-colors hover:border-brand-300 has-checked:border-accent-300 has-checked:bg-accent-50">
+      <span className="flex flex-col gap-0.5">
+        <span className="font-display text-sm font-semibold text-ink-900">{rotulo}</span>
+        <span className="text-xs text-ink-600">{descricao}</span>
+      </span>
+      <span className="relative inline-flex h-6 w-10 shrink-0 items-center rounded-full" data-marcado={marcado}>
         <input
           type="checkbox"
           checked={marcado}
           onChange={(e) => onChange(e.target.checked)}
           className="peer sr-only"
         />
-        <span className="absolute inset-0 rounded-full bg-brand-200 transition-colors peer-checked:bg-brand-600" />
+        <span className="absolute inset-0 rounded-full bg-brand-200 transition-colors peer-checked:bg-accent-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600" />
         <span className="relative size-4 translate-x-1 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
       </span>
     </label>

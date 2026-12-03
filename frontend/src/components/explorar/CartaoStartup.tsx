@@ -1,4 +1,4 @@
-import { SparklesIcon } from '@/components/icons.tsx'
+import { CapaSobreGradiente, FotoSobreIniciais } from '@/components/FotoDePerfil.tsx'
 import type { StartupCatalogo } from '@/lib/startups.ts'
 import { Link } from 'react-router-dom'
 
@@ -9,16 +9,28 @@ function corAvatar(identificador: string): string {
   return CORES_AVATAR[soma % CORES_AVATAR.length]
 }
 
-export function AvatarStartup({ startup, tamanho = 'md' }: { startup: StartupCatalogo; tamanho?: 'md' | 'lg' }) {
+export function AvatarStartup({
+  startup,
+  tamanho = 'md',
+  borrada = false,
+}: {
+  startup: StartupCatalogo
+  tamanho?: 'md' | 'lg'
+  /** Visitante sem login vê a foto borrada, como o nome da startup. */
+  borrada?: boolean
+}) {
   return (
     <span
       className={[
-        'grid shrink-0 place-items-center rounded-full font-display font-bold text-white',
+        'relative grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-bold text-white',
         corAvatar(startup.id || startup.name),
         tamanho === 'lg' ? 'size-16 text-xl' : 'size-12 text-sm',
       ].join(' ')}
     >
       {startup.initials}
+      <span className={borrada ? 'absolute inset-0 scale-110 blur-[5px]' : 'absolute inset-0'}>
+        <FotoSobreIniciais tipo="startup" id={startup.id} />
+      </span>
     </span>
   )
 }
@@ -39,15 +51,22 @@ export default function CartaoStartup({
           : 'border border-gray-200 bg-surface hover:border-gray-300',
       ].join(' ')}
     >
-      {startup.emDestaque && (
-        <div className="flex items-center gap-1.5 self-start rounded-full bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-300">
-          <SparklesIcon className="size-3.5 text-amber-600" />
-          <span>Destaque Patrocinado</span>
+      {/* Capa da startup: sem imagem enviada, fica o gradiente. */}
+      <div className="relative -mx-5 -mt-5 h-24 shrink-0 overflow-hidden rounded-t-card bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100">
+        <div className={isAutenticado ? 'absolute inset-0' : 'absolute inset-0 scale-110 blur-md'}>
+          <CapaSobreGradiente tipo="startup" id={startup.id} />
         </div>
-      )}
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-        <AvatarStartup startup={startup} />
-        <div className="min-w-0">
+        {startup.emDestaque && (
+          <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-300">
+            <span>Destaque Patrocinado</span>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col items-start gap-3">
+        <span className="relative -mt-12 rounded-full ring-4 ring-surface">
+          <AvatarStartup startup={startup} tamanho="lg" borrada={!isAutenticado} />
+        </span>
+        <div className="w-full min-w-0">
           {/* Nome: borrado + não selecionável para visitantes */}
           <h3
             className={[
@@ -96,7 +115,7 @@ export default function CartaoStartup({
         {isAutenticado ? (
           <Link
             to={`/startups/${startup.id}`}
-            className="block rounded-xl bg-brand-600 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+            className="btn btn-primario w-full"
           >
             Ver perfil
           </Link>
