@@ -1,3 +1,4 @@
+import { CartaoFotoDePerfil } from '@/components/FotoDePerfil.tsx'
 import Botao from '@/components/Botao.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
 import { Campo as CampoForm, CampoSelect } from '@/components/forms/Campo.tsx'
@@ -14,17 +15,17 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 
 const PORTES: Record<TamanhoEmpresa, string> = {
-  micro: 'Microempresa — até 9 colaboradores',
-  small: 'Pequena — 10 a 49 colaboradores',
-  medium: 'Média — 50 a 249 colaboradores',
-  big: 'Grande — 250 ou mais colaboradores',
+  micro: 'Microempresa (até 9 colaboradores)',
+  small: 'Pequena (10 a 49 colaboradores)',
+  medium: 'Média (50 a 249 colaboradores)',
+  big: 'Grande (250 ou mais colaboradores)',
 }
 
-const OPCOES_PORTE: { valor: TamanhoEmpresa; rotulo: string }[] = [
-  { valor: 'micro', rotulo: 'Microempresa (até 9 colaboradores)' },
-  { valor: 'small', rotulo: 'Pequena empresa (10 a 49 colaboradores)' },
-  { valor: 'medium', rotulo: 'Média empresa (50 a 249 colaboradores)' },
-  { valor: 'big', rotulo: 'Grande empresa (250 ou mais colaboradores)' },
+const OPCOES_PORTE: { valor: TamanhoEmpresa; rotulo: string; descricao: string }[] = [
+  { valor: 'micro', rotulo: 'Microempresa', descricao: 'Até 9 colaboradores' },
+  { valor: 'small', rotulo: 'Pequena empresa', descricao: '10 a 49 colaboradores' },
+  { valor: 'medium', rotulo: 'Média empresa', descricao: '50 a 249 colaboradores' },
+  { valor: 'big', rotulo: 'Grande empresa', descricao: '250 ou mais colaboradores' },
 ]
 
 /** 14 dígitos viram XX.XXX.XXX/XXXX-XX; qualquer outro formato passa direto. */
@@ -162,6 +163,8 @@ export default function MeuPerfilEmpresa() {
         </p>
       </header>
 
+      <CartaoFotoDePerfil tipo="company" id={dadosEmpresa.id} nome={dadosEmpresa.name} />
+
       {mensagemSucesso && (
         <div className="flex items-center gap-2 rounded-xl border border-accent-300 bg-accent-100 p-4 text-sm font-medium text-ink-900">
           <CheckIcon className="size-5 text-accent-700" />
@@ -183,7 +186,7 @@ export default function MeuPerfilEmpresa() {
               </p>
             </div>
           </div>
-          <Botao onClick={abrirEdicao}>Editar perfil</Botao>
+          <Botao variante="secundario" onClick={abrirEdicao}>Editar perfil</Botao>
         </div>
 
         <dl className="mt-6 grid gap-6 sm:grid-cols-2">
@@ -222,7 +225,7 @@ export default function MeuPerfilEmpresa() {
           </div>
           <Link
             to="/privacidade/dados"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 px-4 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50"
+            className="btn btn-secundario"
           >
             Gerenciar meus dados
           </Link>
@@ -278,6 +281,7 @@ export default function MeuPerfilEmpresa() {
                 onChange={(v) => setPorte(v as TamanhoEmpresa)}
                 opcoes={OPCOES_PORTE.map((p) => p.rotulo)}
                 valores={OPCOES_PORTE.map((p) => p.valor)}
+                descricoes={OPCOES_PORTE.map((p) => p.descricao)}
               />
 
               <div className="grid grid-cols-3 gap-3">
@@ -315,7 +319,7 @@ export default function MeuPerfilEmpresa() {
                   type="button"
                   onClick={() => setModalAberto(false)}
                   disabled={salvando}
-                  className="rounded-xl border border-brand-200 px-4 py-2 text-sm font-medium text-ink-700 hover:bg-brand-50 disabled:opacity-50"
+                  className="btn btn-secundario"
                 >
                   Cancelar
                 </button>

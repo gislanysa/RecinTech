@@ -22,11 +22,11 @@ type FormularioEmpresaProps = {
   onVoltar: () => void
 }
 
-const TAMANHOS: { valor: TamanhoEmpresa; rotulo: string }[] = [
-  { valor: 'micro', rotulo: 'Microempresa — até 9 colaboradores' },
-  { valor: 'small', rotulo: 'Pequena — 10 a 49 colaboradores' },
-  { valor: 'medium', rotulo: 'Média — 50 a 249 colaboradores' },
-  { valor: 'big', rotulo: 'Grande — 250 ou mais colaboradores' },
+const TAMANHOS: { valor: TamanhoEmpresa; rotulo: string; descricao: string }[] = [
+  { valor: 'micro', rotulo: 'Microempresa', descricao: 'Até 9 colaboradores' },
+  { valor: 'small', rotulo: 'Pequena', descricao: '10 a 49 colaboradores' },
+  { valor: 'medium', rotulo: 'Média', descricao: '50 a 249 colaboradores' },
+  { valor: 'big', rotulo: 'Grande', descricao: '250 ou mais colaboradores' },
 ]
 
 type Campos = {
@@ -163,6 +163,7 @@ export default function FormularioEmpresa({ onVoltar }: FormularioEmpresaProps) 
               error={errors.tamanho}
               opcoes={TAMANHOS.map((t) => t.rotulo)}
               valores={TAMANHOS.map((t) => t.valor)}
+              descricoes={TAMANHOS.map((t) => t.descricao)}
               placeholder="Selecione"
             />
             <Campo
@@ -194,6 +195,7 @@ export default function FormularioEmpresa({ onVoltar }: FormularioEmpresaProps) 
               error={errors.estado}
               opcoes={UFS.map((uf) => uf.rotulo)}
               valores={UFS.map((uf) => uf.valor)}
+              siglas={UFS.map((uf) => uf.valor)}
               placeholder="Selecione"
             />
           </div>

@@ -36,7 +36,7 @@ export default function PainelConexoesResumo({ conexoes }: { conexoes: Conexao[]
           </dl>
 
           <div className="mt-5">
-            <Botao to="/dashboard/startup/conexoes">Ver todas as conexões</Botao>
+            <Botao variante="secundario" to="/dashboard/startup/conexoes">Ver todas as conexões</Botao>
           </div>
         </>
       )}

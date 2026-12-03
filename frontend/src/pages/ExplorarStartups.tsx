@@ -173,17 +173,12 @@ export default function ExplorarStartups() {
               )}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {/* Botão Filtro Rápido de Destaques */}
               <button
                 type="button"
                 onClick={() => setFiltros((atual) => ({ ...atual, apenasDestaque: !atual.apenasDestaque }))}
-                className={[
-                  'inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition-all',
-                  filtros.apenasDestaque
-                    ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-sm ring-1 ring-amber-300'
-                    : 'border-gray-300 bg-surface text-ink-800 hover:border-gray-400 hover:bg-gray-50',
-                ].join(' ')}
+                className={filtros.apenasDestaque ? 'btn btn-destaque' : 'btn btn-secundario'}
                 aria-pressed={filtros.apenasDestaque}
               >
                 <span>Destaques</span>
@@ -193,7 +188,7 @@ export default function ExplorarStartups() {
               <button
                 type="button"
                 onClick={() => setFiltrosAbertos(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-surface px-4 py-2 text-sm font-semibold text-ink-800 shadow-sm transition-all hover:border-gray-400 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-accent-500"
+                className="btn btn-secundario"
               >
                 <svg
                   className="size-4 text-ink-600"
@@ -234,7 +229,7 @@ export default function ExplorarStartups() {
                   <option value="relevancia">Mais relevantes</option>
                   <option value="destaques">Em destaque primeiro</option>
                   <option value="recentes">Mais recentes</option>
-                  <option value="nome">Nome A–Z</option>
+                  <option value="nome">Nome de A a Z</option>
                 </select>
               </div>
             </div>
@@ -257,7 +252,7 @@ export default function ExplorarStartups() {
                 <button
                   type="button"
                   onClick={limparFiltros}
-                  className="mt-6 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+                  className="btn btn-primario mt-6"
                 >
                   Limpar filtros
                 </button>
@@ -339,7 +334,7 @@ export default function ExplorarStartups() {
             <button
               type="button"
               onClick={() => setFiltrosAbertos(false)}
-              className="w-full rounded-xl bg-brand-600 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+              className="btn btn-primario w-full"
             >
               Ver {resultados.length} {resultados.length === 1 ? 'startup' : 'startups'}
             </button>

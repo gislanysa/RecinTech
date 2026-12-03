@@ -113,6 +113,10 @@ type CampoSelectProps = {
   error?: string
   opcoes: readonly string[]
   valores?: readonly string[]
+  /** Linha de apoio embaixo de cada opção, só na lista aberta. */
+  descricoes?: readonly string[]
+  /** Sigla alinhada à direita de cada opção, só na lista aberta. */
+  siglas?: readonly string[]
   placeholder?: string
 }
 
@@ -125,6 +129,8 @@ export function CampoSelect({
   error,
   opcoes,
   valores,
+  descricoes,
+  siglas,
   placeholder,
 }: CampoSelectProps) {
   return (
@@ -145,11 +151,19 @@ export function CampoSelect({
           bordaDoErro(error),
         ].join(' ')}
       >
-        <option value="" disabled>
-          {placeholder}
-        </option>
+        {/* Só existe quando há o que escrever nela, para não abrir linha em branco. */}
+        {(placeholder || (value === '' && !valores?.includes(''))) && (
+          <option value="" disabled>
+            {placeholder ?? 'Selecione'}
+          </option>
+        )}
         {opcoes.map((opcao, i) => (
-          <option key={opcao} value={valores ? valores[i] : opcao}>
+          <option
+            key={opcao}
+            value={valores ? valores[i] : opcao}
+            data-descricao={descricoes?.[i]}
+            data-sigla={siglas?.[i]}
+          >
             {opcao}
           </option>
         ))}

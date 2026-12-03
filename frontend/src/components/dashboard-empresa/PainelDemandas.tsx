@@ -257,7 +257,7 @@ export default function PainelDemandas({
                         e.stopPropagation()
                         setDemandaCandidaturas(demanda)
                       }}
-                      className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-200 transition-all hover:bg-brand-100 hover:text-brand-900"
+                      className="btn btn-secundario btn-sm"
                     >
                       Candidaturas
                     </button>
@@ -268,7 +268,7 @@ export default function PainelDemandas({
                           e.stopPropagation()
                           onEditarDemanda(demanda)
                         }}
-                        className="rounded-full bg-brand-100 px-3 py-1 text-xs font-medium text-ink-900 ring-1 ring-brand-200 shadow-[0_0_8px_rgb(0_0_0/0.05)] transition-all duration-300 hover:bg-brand-600 hover:text-white hover:ring-brand-600 active:bg-brand-600 active:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+                        className="btn btn-primario btn-sm"
                       >
                         Editar
                       </button>

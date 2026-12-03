@@ -41,6 +41,7 @@
 //// ```
 
 import filepath
+import gleam/bytes_tree
 import gleam/dynamic/decode
 import gleam/float
 import gleam/http
@@ -68,6 +69,7 @@ import server/internal
 import server/internal/payload
 import server/lgpd
 import server/matchmaking
+import server/photo
 import server/segment
 import server/service
 import server/startup
@@ -440,6 +442,55 @@ pub fn handle_request(request: Request, context: Context) -> Response {
 
     http.Delete, ["api", "startup", id, "connection", company_id] ->
       delete_startup_connection(request, context.database, id, company_id)
+
+    // +-----------------------------------------------------------------------+
+    // | PROFILE PHOTO                                                         |
+    // +-----------------------------------------------------------------------+
+    //
+    http.Get, ["api", "startup", id, "cover"] ->
+      get_profile_photo(context.database, photo.StartupCover, id)
+
+    http.Put, ["api", "startup", id, "cover"] ->
+      save_profile_photo(request, context.database, photo.StartupCover, id)
+
+    http.Delete, ["api", "startup", id, "cover"] ->
+      delete_profile_photo(request, context.database, photo.StartupCover, id)
+
+    http.Get, ["api", "company", id, "cover"] ->
+      get_profile_photo(context.database, photo.CompanyCover, id)
+
+    http.Put, ["api", "company", id, "cover"] ->
+      save_profile_photo(request, context.database, photo.CompanyCover, id)
+
+    http.Delete, ["api", "company", id, "cover"] ->
+      delete_profile_photo(request, context.database, photo.CompanyCover, id)
+
+    http.Get, ["api", "startup", id, "photo"] ->
+      get_profile_photo(context.database, photo.StartupOwner, id)
+
+    http.Put, ["api", "startup", id, "photo"] ->
+      save_profile_photo(request, context.database, photo.StartupOwner, id)
+
+    http.Delete, ["api", "startup", id, "photo"] ->
+      delete_profile_photo(request, context.database, photo.StartupOwner, id)
+
+    http.Get, ["api", "company", id, "photo"] ->
+      get_profile_photo(context.database, photo.CompanyOwner, id)
+
+    http.Put, ["api", "company", id, "photo"] ->
+      save_profile_photo(request, context.database, photo.CompanyOwner, id)
+
+    http.Delete, ["api", "company", id, "photo"] ->
+      delete_profile_photo(request, context.database, photo.CompanyOwner, id)
+
+    http.Get, ["api", "admin", id, "photo"] ->
+      get_profile_photo(context.database, photo.AdminOwner, id)
+
+    http.Put, ["api", "admin", id, "photo"] ->
+      save_profile_photo(request, context.database, photo.AdminOwner, id)
+
+    http.Delete, ["api", "admin", id, "photo"] ->
+      delete_profile_photo(request, context.database, photo.AdminOwner, id)
 
     // +-----------------------------------------------------------------------+
     // | NOT FOUND                                                             |
@@ -6228,5 +6279,136 @@ fn get_admin_audit(request: Request, database: pog.Connection) -> Response {
       logs
       |> json.to_string
       |> wisp.json_response(200)
+  }
+}
+
+// +---------------------------------------------------------------------------+
+// | PROFILE PHOTO                                                             |
+// +---------------------------------------------------------------------------+
+
+/// ## `GET /api/{startup|company|admin}/:id/photo`
+///
+/// The same handlers serve `/api/{startup|company}/:id/cover`.
+///
+/// Public. Returns the image bytes, so it can be used directly in `<img src>`.
+///
+/// ## Status Codes
+///
+/// - **200** If successful.
+/// - **400** If the ID is not a valid UUID.
+/// - **404** If the account has no photo.
+///
+fn get_profile_photo(
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+
+  case photo.get(database, owner, id) {
+    Error(error) -> handle_photo_error(error)
+    Ok(image) ->
+      wisp.response(200)
+      |> wisp.set_header("content-type", image.content_type)
+      |> wisp.set_header("cache-control", "no-cache")
+      |> wisp.set_header("x-content-type-options", "nosniff")
+      |> wisp.set_body(wisp.Bytes(bytes_tree.from_bit_array(image.data)))
+  }
+}
+
+/// ## `PUT /api/{startup|company|admin}/:id/photo`
+///
+/// Create or replace a photo. Only the account itself may do it; Admins may
+/// also change the photo of any Startup or Company.
+///
+/// ## Request Body
+///
+/// ```json
+/// { "content_type": "image/webp", "data": "<base64>" }
+/// ```
+///
+/// ## Status Codes
+///
+/// - **204** If saved.
+/// - **400** If the ID, the body or the encoding is invalid.
+/// - **401** If there is no session.
+/// - **403** If the session may not change this account.
+/// - **413** If the image is too large.
+/// - **415** If the image is not a JPEG, PNG or WebP.
+///
+fn save_profile_photo(
+  request: Request,
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: String,
+) -> Response {
+  use body <- wisp.require_json(request)
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_photo_access(database, owner, id, session)
+
+  let decoder = {
+    use content_type <- decode.field("content_type", decode.string)
+    use data <- decode.field("data", decode.string)
+    decode.success(#(content_type, data))
+  }
+
+  case decode.run(body, decoder) {
+    Error(_) -> wisp.bad_request("Expected `content_type` and `data`")
+    Ok(#(content_type, data)) ->
+      case
+        photo.parse(owner, content_type:, base64: data)
+        |> result.try(photo.save(database, owner, id, _))
+      {
+        Error(error) -> handle_photo_error(error)
+        Ok(_) -> wisp.no_content()
+      }
+  }
+}
+
+/// ## `DELETE /api/{startup|company|admin}/:id/photo`
+///
+/// Remove a photo. Same permissions as saving one.
+///
+fn delete_profile_photo(
+  request: Request,
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: String,
+) -> Response {
+  use id <- require_valid_uuid(id)
+  use session <- require_session(request)
+  use <- require_photo_access(database, owner, id, session)
+
+  case photo.delete(database, owner, id) {
+    Error(error) -> handle_photo_error(error)
+    Ok(_) -> wisp.no_content()
+  }
+}
+
+fn require_photo_access(
+  database: pog.Connection,
+  owner: photo.Owner,
+  id: uuid.Uuid,
+  session: Session,
+  next: fn() -> Response,
+) -> Response {
+  case owner, session {
+    photo.StartupOwner, _ | photo.StartupCover, _ ->
+      require_startup_access(database, id, session, next)
+    photo.CompanyOwner, _ | photo.CompanyCover, _ ->
+      require_company_access(database, id, session, next)
+    photo.AdminOwner, Admin(token) if token == id -> next()
+    photo.AdminOwner, _ -> wisp.response(403)
+  }
+}
+
+fn handle_photo_error(error: photo.PhotoError) -> Response {
+  case error {
+    photo.NotFound -> wisp.not_found()
+    photo.InvalidEncoding -> wisp.bad_request("Invalid base64 data")
+    photo.UnsupportedImage -> wisp.response(415)
+    photo.TooLarge -> wisp.response(413)
+    photo.DatabaseError(_) -> wisp.internal_server_error()
   }
 }

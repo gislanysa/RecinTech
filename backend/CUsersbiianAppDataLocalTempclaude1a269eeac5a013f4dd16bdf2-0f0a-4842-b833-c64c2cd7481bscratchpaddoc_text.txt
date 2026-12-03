@@ -1,0 +1,314 @@
+RecInTech: Documentação Técnica
+Projeto Integrador Multidisciplinar · Faculdade Senac de Pernambuco · 2026.2
+
+Documento vivo. É atualizado conforme o projeto anda, e serve de matéria-prima para o relatório final.
+
+Última atualização: 26/11/2026
+1. O que é o produto
+Plataforma que conecta empresas que precisam de soluções tecnológicas às startups do Porto Digital, em Recife, que já as constroem.
+
+A empresa descreve o que precisa. A startup mantém um perfil técnico com suas áreas de atuação, serviços e tecnologias. A plataforma aproxima os dois lados e acompanha a relação até a contratação.
+
+O produto é entregue como SaaS.
+Mudança de rumo
+O projeto nasceu como StartAI, voltado a conectar startups a mentores e investidores anjo. Em 2026.2 a equipe redirecionou o produto para a relação entre empresas e startups, e renomeou para RecInTech.
+
+A mudança não foi cosmética. Ela alterou o modelo de dados (a entidade investor virou company), o público de cada tela e a proposta de valor. Partes antigas do repositório ainda carregam a nomenclatura anterior, e isso está sendo corrigido conforme cada arquivo é tocado.
+Os dois lados
+Startup: mantém um perfil técnico, recebe oportunidades compatíveis, demonstra interesse e acompanha as conexões até a contratação.
+
+Empresa: cadastra demandas, recebe recomendações de startups ranqueadas por compatibilidade, convida para conversa e acompanha as conexões.
+O ciclo completo de uma demanda
+Em novembro de 2026 o produto passou a ter um caminho inteiro, do cadastro da demanda até o aceite. Esta seção descreve esse caminho como ele está no código, e a seguinte descreve onde ele para. Serve de roteiro para a apresentação.
+
+1. A empresa cadastra a demanda. POST /api/company/:id/demand, com título, descrição, status e as quatro listas de tag: segmentos, serviços, áreas de atuação e tecnologias. O status é definido aqui, e só aqui.
+
+2. A startup descobre. GET /api/company/demand/browse lista as demandas abertas de todas as empresas, da mais nova para a mais antiga. Demanda fechada ou cancelada nunca aparece. É a única rota do fluxo que não exige sessão.
+
+3. A compatibilidade é calculada no cliente. O painel de oportunidades cruza as tags da startup com as tags da demanda e mostra uma pontuação. Não existe rota de compatibilidade no backend, então esse cálculo vive no frontend.
+
+4. A startup se candidata. POST /api/startup/:id/application, com o UUID da demanda no corpo. Exige sessão da própria startup. Responde 400 se a demanda não estiver aberta e 409 se já houver candidatura. A candidatura nasce com status pending.
+
+5. A startup pode desistir. DELETE /api/startup/:id/application/:demand_id, enquanto a candidatura estiver pendente.
+
+6. A empresa vê quem se candidatou. GET /api/company/demand/:id/application, em qualquer status.
+
+7. A empresa decide. PATCH /api/company/demand/:id/application/:startup_id, com status accepted ou declined. Só a dona da demanda pode decidir, e quem não é responde 403. A decisão é reversível, enviando o status oposto.
+
+Existe um caminho paralelo, no sentido contrário: a empresa pode procurar a startup direto, sem demanda no meio, com POST /api/company/:id/connection, e a startup responde com PATCH /api/startup/:id/connection/:company_id. Candidatura nasce da startup e aponta para uma demanda específica. Conexão nasce da empresa e aponta para a startup inteira.
+Onde o ciclo para hoje
+Três coisas faltam para o ciclo fechar de verdade. As três são pequenas em código e grandes em narrativa, então vale decidir antes da entrega se entram ou se são assumidas como limitação.
+
+Aceitar uma candidatura não cria conexão. O accept_application só muda o status da candidatura. Os dois caminhos nunca se encontram, então uma candidatura aceita e uma conexão aceita são registros independentes, e nenhum dos dois significa que empresa e startup conversaram.
+
+A demanda não fecha. O módulo de demanda tem update_status.sql, com open, closed e canceled, e nenhuma rota HTTP expõe isso. Uma demanda já atendida continua aberta e continua aparecendo no browse para todas as outras startups. É uma rota de distância.
+
+Nada registra contratação. O ciclo termina em aceita, não em contratou, e a proposta do produto fala em acompanhar a relação até a contratação. Para a banca, vale dizer isso antes de alguém perguntar.
+2. Decisões técnicas e suas razões
+Esta seção é o coração do documento. Ela registra por que o sistema é do jeito que é, não só como ele é.
+Gleam no backend
+Linguagem funcional de tipagem estática que compila para Erlang e roda na BEAM.
+
+Por quê: tipagem forte de ponta a ponta, com TypeScript no front e Gleam no back, mais o modelo de concorrência do BEAM.
+
+O que custou: o ecossistema é jovem e não há ORM. Todo acesso a dados é SQL escrito à mão, tipado pelo Squirrel. Isso torna cada consulta explícita, o que é bom para aprender, e lento para iterar, o que é ruim para um prazo de semestre.
+Sessão por cookie, não por token no cabeçalho
+O backend define um cookie de sessão. O cliente HTTP envia com withCredentials, e o navegador cuida do resto.
+
+Por quê: menos código no front, e o token não fica acessível a JavaScript, o que reduz a superfície de ataque por XSS.
+
+Consequência prática: o proxy do Vite não pode reescrever o cabeçalho Host, porque o Wisp compara a origem com ele e recusaria a requisição. Está documentado no vite.config.ts.
+Uma rota por tipo de tag
+As tags de uma startup (segmentos, serviços, áreas de atuação e tecnologias) vêm de quatro rotas separadas, não de um único objeto.
+
+Por quê: decisão do backend, e boa. Numa resposta única, uma consulta que falhasse derrubaria o card inteiro.
+
+Como o front acompanha: as telas renderizam com os dados básicos e completam cada item quando as tags dele chegam, em vez de segurar a página esperando todas as respostas. Cada recurso que falhar vira lista vazia, sem afetar os outros. O padrão se repete na listagem, no perfil público e no dashboard.
+
+Atualização de outubro: a demanda da empresa seguiu o mesmo desenho, com as mesmas quatro rotas, e os dois lados ganharam rotas de remoção.
+Paginação obrigatória
+GET /api/startup exige limit e offset. Sem eles, responde erro.
+
+Foi um desencontro real entre front e back, corrigido depois de ler o código do servidor em vez de supor o contrato.
+Documentação da API vive no código
+Em 27/10/2026 o openapi.yaml foi removido do repositório. A descrição de cada rota passou a viver nos comentários de documentação do web.gleam, e o serviço docs do compose publica em localhost:8080 o resultado de gleam docs build.
+
+Por quê: um arquivo separado envelhece sem ninguém notar, e foi o que aconteceu com esse. O comentário fica ao lado do código que descreve.
+
+O que custou: não existe mais um contrato legível por máquina. Quem está no front precisa ler o Gleam, ou a página gerada, para descobrir o formato de um corpo de requisição. O commit não trouxe justificativa escrita, então vale confirmar com o pessoal do backend se foi decisão ou efeito colateral.
+Favorito virou pedido de conexão
+A primeira versão do backend tinha um sistema de bookmark, em que a empresa marcava startups de interesse. Em novembro de 2026 isso foi substituído por conexão com status: pending, accepted ou declined.
+
+Por quê: favorito é unilateral e não diz nada à startup. A proposta do produto é intermediar uma relação, e relação precisa das duas pontas. Com status, a plataforma passa a registrar o que aconteceu com cada aproximação, que é justamente o dado que falta para o relatório final mostrar o produto funcionando.
+
+Consequência: a tela de conexões da startup deixou de ser enfeite e passou a ter ação real, aceitar ou recusar. E o painel de oportunidades passou a ser a única tela do sistema sem backend.
+Candidatura é diferente de conexão
+Em 15/11/2026, no PR #104, o backend ganhou a tabela demand_application. A startup se candidata a uma demanda aberta e pode desistir enquanto a candidatura estiver pendente. A empresa dona da demanda lista as candidaturas e aceita ou recusa cada uma.
+
+Por quê (leitura do código, o PR não traz justificativa escrita, então vale confirmar com o backend): conexão nasce da empresa e se refere à startup como um todo. Candidatura nasce da startup e se refere a uma demanda específica. Guardar as duas na mesma tabela perderia a informação de qual necessidade originou o contato e de quem tomou a iniciativa, que é exatamente o que mostra a plataforma aproximando os dois lados nos dois sentidos.
+
+Consequência: o painel de oportunidades deixou de ser a única tela sem backend na hora da ação, porque candidatar e desistir agora gravam no servidor. A descoberta continua sem rota, e isso está registrado nas limitações.
+3. Decisões de produto
+Dados fictícios não aparecem em páginas públicas
+Enquanto o catálogo não tiver startups reais, a vitrine fica na área logada.
+
+Por quê: mostrar empresas inventadas na página inicial de uma plataforma que se apresenta como real do Porto Digital passa a impressão errada para quem chega de fora. Dentro da aplicação, com a pessoa logada, o contexto é outro.
+Métrica sobre o próprio perfil não é simulada
+O painel de Visibilidade mostra zero, com a explicação de que a medição ainda não existe no servidor.
+
+Por quê: empresa de exemplo numa lista é claramente um espaço reservado, e ninguém confunde. "128 visualizações do seu perfil" seria lido como fato sobre a própria startup, e seria mentira: o banco não registra visualização, aparição em busca nem clique em lugar nenhum.
+
+É a única exceção ao padrão de dados de exemplo adotado no resto do sistema, e é deliberada.
+Botão que não funciona fica desabilitado, com a razão escrita
+Vale para a edição de perfil e para a assinatura do plano premium.
+
+Por quê: botão que parece funcionar e não faz nada custa mais confiança do que um botão ausente. Numa apresentação, é o tipo de falha que derruba a credibilidade do resto.
+Dados de contato não vão para o perfil público
+O backend devolve e-mail e CNPJ da startup. Nenhum dos dois é exibido.
+
+Por quê: o e-mail é o de cadastro, e reaproveitá-lo como contato público é exatamente o tipo de uso que a LGPD cobra. Se o perfil precisar de contato, deve ser um campo que a startup escolha preencher, com finalidade declarada.
+
+Decisão em aberto: se e como oferecer contato no perfil.
+Necessidades das empresas não são expostas publicamente
+A descrição da demanda circula apenas dentro da área autenticada.
+
+Por quê: a demanda de uma empresa frequentemente revela estratégia, fornecedor insuficiente ou lacuna interna. Publicar isso sem consentimento explícito é risco para a empresa e para a plataforma.
+
+Decisão em aberto: o painel de oportunidades mostra a demanda à startup. Fica atrás de login, o que é diferente de expor publicamente, mas a equipe precisa confirmar o limite. Atenção: a rota de descoberta que o backend ganhou em 17/11/2026 não exige sessão. Mesmo com a tela atrás de login, hoje qualquer cliente lê as demandas abertas direto na API. Vale decidir isso antes de o frontend passar a usar a rota.
+Descobrir e acompanhar são telas separadas
+Oportunidades lista o que ainda não foi respondido. Conexões lista o que já teve interesse manifestado, com o status.
+
+Por quê: juntar as duas faria as demandas já respondidas se perderem no meio das novas, e sumiria a noção de "estou esperando resposta de três empresas".
+4. Contrato da API
+Todas as rotas sob o prefixo /api. Levantado lendo o roteador do servidor, o arquivo backend/src/server/web.gleam, na branch develop em 17/11/2026.
+Saúde
+GET /api/healthcheck: verifica se o servidor responde e se o banco responde. Desde 26/11/2026 (PR #119) executa um select 1 no PostgreSQL: devolve 200 se der certo e 503 se o banco não responder. Por quê: antes devolvia 200 sempre, então um servidor de pé com o banco fora do ar parecia saudável; agora o healthcheck serve de verdade para monitoramento. O PR não traz justificativa escrita, esta é a leitura do código.
+Autenticação
+POST /api/auth/login: autentica e define o cookie de sessão. O corpo aceita session com valor startup ou company, mais email e password.
+
+GET /api/auth/restore: restaura a sessão a partir do cookie.
+
+GET /api/auth/refresh: renova a duração do token.
+
+POST /api/auth/logout: encerra a sessão.
+Startups
+POST /api/startup: registra uma startup.
+
+GET /api/startup?limit=&offset=: lista startups. Os dois parâmetros são obrigatórios.
+
+GET /api/startup/:id: busca uma startup.
+
+PATCH /api/startup/:id: altera os dados da startup. Todos os campos são opcionais, e string vazia conta como campo ausente. Responde 409 se o e-mail ou o CNPJ já estiver em uso.
+Tags da startup
+GET /api/startup/:id/segment, e o mesmo para /service, /expertise e /technology: as tags da startup, uma rota por tipo.
+
+POST /api/startup/:id/segment, e o mesmo para /service, /expertise e /technology: associa uma tag à startup. Recebem UUIDs, não nomes. Responde 409 se a tag já estiver associada, e exige sessão desde novembro.
+
+DELETE /api/startup/:id/segment/:segment_id, e o mesmo para /service/:service_id, /expertise/:expertise_id e /technology/:technology_id: remove a associação.
+
+O formato mudou no PR #78. Antes a associação era POST /api/startup/segment, com o id da startup no corpo da requisição. Hoje o id vai no caminho, e existem rotas de remoção, que antes não existiam.
+Empresas
+POST /api/company: registra uma empresa.
+
+GET /api/company/:id: busca uma empresa.
+
+PATCH /api/company/:id: altera os dados da empresa.
+Demandas da empresa
+GET /api/company/:id/demand: lista as demandas da empresa.
+
+POST /api/company/:id/demand: cadastra uma demanda. O corpo recebe title, description, status, e as listas segments, services, expertises e technologies, todas de UUIDs. Exige sessão da própria empresa desde 16/11/2026 (PR #106).
+
+GET /api/company/demand/browse?limit=&offset=&status=open: lista as demandas abertas de todas as empresas, da mais nova para a mais antiga. Os três parâmetros são obrigatórios, e status por enquanto só aceita open, o que deixa a rota pronta para receber outros filtros sem mudar de endereço. Não exige sessão. Entrou em 17/11/2026, no PR #109. No roteador ela vem antes de /api/company/demand/:id, senão a palavra browse seria lida como id de demanda.
+
+GET /api/company/demand/:id: busca uma demanda.
+
+PATCH /api/company/demand/:id: altera a demanda. O corpo aceita apenas title e description. Exige sessão da empresa dona da demanda desde 16/11/2026 (PR #106).
+
+DELETE /api/company/demand/:id: remove a demanda. Não exige sessão, ver limitações conhecidas.
+Candidaturas a demandas
+POST /api/startup/:id/application: a startup se candidata a uma demanda aberta. O corpo recebe demand, com o UUID da demanda. Exige sessão da própria startup. Responde 400 se a demanda não estiver aberta e 409 se a startup já tiver se candidatado. A candidatura nasce com status pending.
+
+DELETE /api/startup/:id/application/:demand_id: a startup desiste de uma candidatura pendente, que é apagada.
+
+GET /api/company/demand/:id/application: a empresa dona da demanda lista as candidaturas, em qualquer status e sem ordem garantida.
+
+PATCH /api/company/demand/:id/application/:startup_id: a empresa dona da demanda aceita ou recusa. O corpo recebe status, com accepted ou declined, e a decisão pode ser revertida enviando o status oposto.
+Tags da demanda
+GET, POST e DELETE em /api/company/demand/:id/segment, e o mesmo para /service, /expertise e /technology. A estrutura repete a das tags da startup, inclusive a remoção com o id no caminho.
+Catálogos
+GET /api/segment?limit=&offset=: lista os segmentos cadastrados.
+
+GET /api/segment/:id: busca um segmento.
+
+O mesmo par existe para /api/service, /api/expertise e /api/technology. As três listagens entraram em outubro, e a documentação anterior dizia que só segmento tinha.
+Consentimento LGPD
+GET /api/startup/:id/lgpd: consulta o consentimento da startup.
+
+POST /api/startup/:id/lgpd/:version: registra o consentimento para aquela versão da política.
+
+DELETE /api/startup/:id/lgpd/:version: revoga o consentimento daquela versão.
+
+As mesmas três rotas existem para a empresa, em /api/company/:id/lgpd. Todas exigem sessão.
+Conexões
+POST /api/company/:id/connection: a empresa solicita conexão com uma startup. A conexão nasce com status pending.
+
+PATCH /api/startup/:id/connection/:company_id: a startup responde. O corpo recebe status, com accepted ou declined.
+
+GET /api/company/:id/connection e GET /api/startup/:id/connection: cada lado lista as suas conexões, com limit e offset.
+
+DELETE /api/company/:id/connection/:startup_id e DELETE /api/startup/:id/connection/:company_id: cada lado desfaz a conexão.
+
+Em 16/11/2026 os valores do tipo de status no banco ganharam sufixo (pending_connection, accepted_connection e declined_connection), e a candidatura usa o mesmo padrão com _application. A API continua recebendo e devolvendo pending, accepted e declined, então o frontend não precisou mudar.
+Business Model Canvas
+GET /api/startup/:id/canvas: busca o canvas da startup.
+
+PUT /api/startup/:id/canvas: cria ou substitui o canvas inteiro.
+5. Estado atual
+Pronto e funcionando
+Páginas públicas: home, explorar startups com busca e filtros, para empresas, para startups, e perfil público da startup.
+
+Contas: cadastro de startup e de empresa integrados ao backend, login com escolha do tipo de conta e validação do tipo devolvido, logout de ponta a ponta, rotas privadas validadas antes de renderizar.
+
+Dashboard da startup: saúde do perfil com próximos passos, oportunidades, conexões, notificações, meu perfil e planos.
+
+Dashboard da empresa: demandas, recomendações, conexões, e cálculo de compatibilidade cruzando demandas com o catálogo real por serviços, tecnologias e segmentos.
+
+Qualidade: build de tipos limpo, linter sem avisos, e testes automatizados no frontend e no backend. No PR #109 as listagens do backend passaram, como solução provisória, a conferir só que a resposta não vinha vazia, o que aceitaria uma listagem com registros errados. O PR #110 e o commit 4c678ff, ambos de 17/11/2026, desfizeram isso: os testes de catálogo, de listagem de startups e de conexões da empresa agora conferem que cada item devolvido é um dos registros criados no próprio teste. Hoje nenhum teste do backend usa mais a verificação de lista não vazia. A comparação não depende da ordem dos itens, que não é garantida quando os registros nascem na mesma transação e ficam com o mesmo created_at.
+
+Conexões: a empresa solicita conexão com uma startup, a startup aceita ou recusa, e os dois lados listam e removem. Entrou em novembro, no backend e no cliente HTTP do frontend.
+
+Consentimento LGPD: seis rotas no backend, com versionamento da política e histórico de concessão e revogação. Entrou em novembro.
+
+Business Model Canvas da startup: tabelas e rotas de leitura e de gravação. Entrou em novembro.
+
+Edição do perfil da startup: deixou de ser botão desabilitado e passou a salvar.
+
+Candidatura a demanda: a startup se candidata e desiste pelo painel de oportunidades, e a empresa vê as candidaturas de cada demanda e aceita ou recusa num modal próprio. Backend e frontend entraram entre 15 e 16/11/2026, nos PRs #104 e #107.
+
+Catálogo de tags com dados iniciais: o seed passou a cadastrar 14 segmentos, 9 serviços, 12 tecnologias e 8 áreas de atuação. Um banco recém criado já permite montar perfil de startup e cadastrar demanda, sem precisar inserir catálogo à mão.
+
+Descoberta de demandas abertas: o backend ganhou em 17/11/2026 (PR #109) a rota que lista as demandas abertas de todas as empresas, paginada e da mais nova para a mais antiga, com testes. É a peça que faltava para a startup encontrar oportunidades sem precisar conhecer a demanda antes. O frontend ainda não usa a rota, ver limitações.
+Versão estável na main: em 17/11/2026 o PR #111 levou para a main tudo o que estava na develop, incluindo conexões, LGPD, Business Model Canvas, candidatura e descoberta de demandas, e a mudança do banco para backend/database. A sincronização anterior tinha sido em 06/11/2026 (PR #88). A main é a branch padrão do repositório, então é o que um avaliador vê ao abrir o projeto, e por isso vale mantê-la próxima da develop antes de cada apresentação.
+PWA (26/11/2026, PRs #118 e entrega de 25/11): o frontend passou a ser instalável, com manifest, ícones e service worker gerados pelo vite-plugin-pwa, com atualização automática. É só frontend, nada muda no backend.
+Painéis com gráficos para startup e para empresa, filtros novos no explorar, perfil da empresa (Meu perfil) e logo nova: entraram em 25 e 26/11/2026. Os gráficos e a maior parte dos números novos são calculados no cliente a partir dos dados que o navegador já tem.
+Painel do administrador (26/11/2026): login com opção Admin, dashboard, e telas de usuários, empresas e startups com ativar, desativar e destacar. Atenção ao que o código mostra: o módulo frontend/src/lib/admin.ts se declara frontend-only. A lista de administradores, o status das contas e as contratações ficam no localStorage do navegador, e o backend não tem rota nem papel de administrador. Ou seja, o painel funciona como demonstração visual, e desativar uma conta ali não afeta a conta real no servidor.
+Plano Destaque no frontend (26/11/2026): a página de planos agora tem o botão Contratar Plano Destaque, que grava a contratação no localStorage e o admin conta isso nas métricas. Não há pagamento nem campo de plano no backend. O preço no código é R$ 40 por mês (lib/planos.ts), e a seção 7 fala em R$ 50: vale a equipe confirmar qual vale.
+Limitações conhecidas
+Esta seção importa tanto quanto a anterior. Partes das telas foram construídas antes da API correspondente, com dados de exemplo sinalizados na interface.
+
+No backend:
+
+Nenhuma rota de compatibilidade. A descoberta de demandas abertas passou a existir em 17/11/2026 (PR #109), então a startup já consegue encontrar oportunidades pelo servidor. O ranqueamento por compatibilidade entre as tags da startup e as da demanda continua sem rota, e roda no cliente.
+
+Status da demanda não muda depois de criada. O banco tem o enum open, closed e canceled, e o módulo de demanda tem função para abrir, fechar e cancelar, mas nenhuma rota HTTP expõe isso. O status só é definido no cadastro.
+
+Remoção e leitura de demanda sem sessão. O PR #106 passou a exigir sessão da empresa para cadastrar e alterar demanda, mas DELETE /api/company/demand/:id e GET /api/company/demand/:id continuam abertos. Qualquer cliente que conheça o id consegue apagar a demanda, e as candidaturas dela vão junto, em cascata. A leitura aberta também contraria a decisão da seção 3 de não expor demanda fora da área autenticada. A rota de descoberta que entrou em 17/11/2026, GET /api/company/demand/browse, também não exige sessão, e é a exposição mais ampla até aqui: devolve título e descrição de todas as demandas abertas a qualquer cliente, sem precisar conhecer id nenhum.
+
+O CI do backend deixou de verificar a formatação e a validação das consultas pelo Squirrel em 15/11/2026 (commit 0691cec), porque o formatador e o Squirrel discordavam. O custo é que uma consulta SQL que divirja do código gerado só aparece ao rodar, não no PR.
+
+O canvas não pode ser removido pela API. O módulo tem delete_canvas, e o roteador expõe só GET e PUT.
+
+Nenhum registro de visualização, aparição em busca ou clique.
+
+Nenhum campo de plano de assinatura.
+
+Saiu desta lista em 17/11/2026: a falta de rota que listasse demandas abertas para a startup, com a entrada de GET /api/company/demand/browse no PR #109. A parte de compatibilidade segue na lista. Em 16/11/2026: as tabelas de catálogo vazias, porque o seed passou a cadastrar segmentos, serviços, tecnologias e áreas de atuação (ainda não há startup real para listar). Antes, em novembro: a tabela de conexão, interesse ou contratação, que era o centro da proposta do produto e não existia; e as rotas de consentimento LGPD. Em outubro saíram as rotas de alteração, a remoção de tag associada por engano, as listagens de serviço, área de atuação e tecnologia, e a tabela de demanda da empresa.
+
+No frontend, por consequência:
+
+O painel de oportunidades da startup deixou de usar dados simulados em 16/11/2026 (PR #107), e candidatar ou desistir vai para a API de verdade. Mas as demandas que ele exibe vêm do armazenamento local do navegador, preenchido quando uma empresa cadastra demanda naquele mesmo navegador, porque o cliente tenta GET /api/demand, rota que não existe. Desde 17/11/2026 o backend oferece GET /api/company/demand/browse, então a correção agora depende só do frontend: trocar o endereço e enviar limit, offset e status=open. Numa demonstração com duas máquinas, a startup não vê nenhuma oportunidade. Isso precisa estar resolvido, ou explicado, antes de qualquer apresentação.
+
+O cálculo de compatibilidade dos dois painéis roda no cliente. No lado da startup, cruza as tags dela com as demandas que estão no armazenamento local do navegador. No lado da empresa, cruza as demandas reais com o catálogo de startups, que segue sem startups reais cadastradas.
+
+Contratação de plano simulada: saiu do estado desabilitado em 26/11/2026, mas o botão apenas grava no localStorage, sem cobrança e sem backend. Painel do administrador também é só do navegador, e o login de admin é validado no cliente: o código aceita qualquer e-mail que contenha admin ou termine em @recintech.com, com qualquer senha de 8 ou mais caracteres, e cria o administrador no primeiro acesso. Não protege nada e não deve ser apresentado como controle de acesso real. Se o admin virar funcionalidade de verdade, precisa de papel e rotas no backend. Vale confirmar com quem fez se a intenção é só demonstração. A edição de perfil saiu desta lista em novembro, e hoje salva de verdade.
+
+Os campos relevance, remote e onsite, usados na ordenação e nos filtros, não existem na API e estão fixos no cliente.
+6. Privacidade e LGPD
+A plataforma trata dados pessoais e de empresas. As medidas previstas: registro explícito de consentimento no cadastro, com data e versão dos termos; exportação dos dados do titular; exclusão de conta com remoção ou anonimização; senhas armazenadas apenas como hash, com Argon2id; coleta mínima, pedindo só o que o produto usa.
+Situação real
+O banco tem a tabela lgpd_policy, com versão vigente e hash do documento, as tabelas startup_lgpd_consent e company_lgpd_consent, e as tabelas de evento startup_lgpd_consent_event e company_lgpd_consent_event, que guardam o histórico de concessão e de revogação.
+
+O módulo lgpd.gleam registra, consulta e revoga consentimento dos dois lados, com testes, e o roteador expõe seis rotas: GET, POST e DELETE por lado, com a versão da política no caminho, todas exigindo sessão.
+
+A tela entrou em 23/11/2026, com o PR #112. Os formulários de cadastro de startup e de empresa têm uma caixa de aceite da política e dos termos, obrigatória para concluir o cadastro (a LGPD espera o consentimento no momento da coleta). Como a rota de consentimento exige sessão e o cadastro não deixa ninguém logado, o front entra na conta recém-criada, registra o consentimento e leva ao painel; se o login ou o registro falhar, o cadastro não é barrado, a pessoa vai para o login e o consentimento fica pendente. Existe também a página Seus dados (/privacidade/dados), onde quem está logado vê, concede e revoga o consentimento. Por quê: o consentimento é gravado por rota própria, então a caixa marcada é o ato de consentir e a chamada é só a gravação dele. Limites que o código mostra: a versão da política vem de um arquivo do front (politica.ts), porque não há rota que informe a versão vigente, e o backend recusa versão diferente, então os dois lados precisam andar juntos. As contas criadas antes do PR #112 seguem sem consentimento registrado, pois a coluna tem padrão revoked, e só passam a ter quando entram em Seus dados. Vale confirmar com quem fez se há plano para pedir o aceite a essas contas no próximo login. Em 26/11/2026 (PR #120) a política de privacidade passou a dizer que consultar a situação dos dados e conceder ou revogar o consentimento pode ser feito a qualquer momento em Seus dados, com link para a página: é ajuste de texto, sem mudança de rota.
+
+Deixou de ser a pendência de maior risco do projeto em novembro de 2026, quando o backend fechou essa frente. O trabalho de interface que restava foi feito em 23/11/2026 (PR #112); saiu da lista de limitações a falta da tela de consentimento.
+
+Ponto novo em 17/11/2026: GET /api/company/demand/browse devolve, sem sessão, título e descrição de todas as demandas abertas. Demanda é dado da empresa, não necessariamente dado pessoal, mas a descrição é texto livre e pode citar pessoas, contatos ou fornecedores. Por coleta e exposição mínimas, a leitura natural é exigir sessão de startup, que é quem precisa da rota. Fica registrado para a equipe decidir.
+7. Pendências de decisão da equipe
+Não são questões técnicas. Dependem de escolha coletiva, e algumas provavelmente de conversa com o orientador.
+
+Monetização. O produto propõe plano premium a R$ 50 por mês, com destaque pago na busca, marcado como Patrocinado, e selo de perfil verificado. Isso muda o que o RecInTech é, e gera pergunta previsível na banca: como se cobra, quem fatura, o que acontece com quem não paga.
+
+O que a startup vê da empresa. O painel de oportunidades mostra a demanda descrita pela empresa. Fica atrás de login, mas é preciso confirmar o limite do que pode ser exibido.
+
+Contato no perfil. Se o perfil público deve oferecer forma de contato, e qual.
+
+Campos sem origem. Relevance, remote e onsite são usados na interface e não existem na API. Viram campo no backend ou saem da interface.
+
+IA no matchmaking. Existe um cartão no Trello, criado em 02/11/2026 e em andamento, propondo treinar um modelo de linguagem para filtrar o uso dos dados gerados no matchmaking. A decisão em aberto não é técnica. Se descrição de startup e de demanda forem enviadas a um modelo de terceiro, isso é tratamento de dado pessoal fora da plataforma, e precisa constar na política de privacidade, cuja versão o banco já controla. Vale definir o que sai da plataforma, com que finalidade, e se o titular consente especificamente para isso.
+8. Como rodar
+Pré-requisitos: Docker e Docker Compose, Node.js 20 ou superior, Git.
+
+Backend e banco: clonar o repositório, entrar na pasta e rodar docker compose up -d. Na primeira vez demora, porque o Postgres é baixado e o backend em Gleam é compilado dentro do container.
+
+Frontend: entrar na pasta frontend, rodar npm install e npm run dev.
+
+Serviços: frontend em localhost:5173, API em localhost:8000, documentação dos módulos do servidor em localhost:8080, Postgres em localhost:5432.
+
+Atenção: just down usa docker compose down -v, e o -v apaga o volume do banco, levando junto as contas de teste. Para apenas parar, use docker compose stop.
+
+Atenção também ao just test: desde 17/11/2026 (PR #110) ele roda antes o arquivo backend/database/cleanup.sql, que apaga segmentos, serviços, tecnologias e áreas de atuação. Como as associações de tag têm ON DELETE CASCADE, as tags de startups e de demandas do banco local vão junto. Foi feito para os testes partirem de um banco previsível, já que o seed passou a preencher o catálogo. Quem testa a interface no mesmo banco precisa recriar o volume depois para o seed rodar de novo. No mesmo PR, o schema e o seed mudaram de backend/postgres para backend/database/schema.
+9. Equipe e frentes
+Bianca Guimarães: front-end, pesquisa e melhoria contínua. Página inicial, identidade visual e sistema de cores, componentes compartilhados, explorar startups, perfil público da startup, dashboard da startup com saúde do perfil, conexões, notificações e planos, adaptação do cliente HTTP ao contrato do backend.
+
+Gislany Araujo: front-end, owner do repositório. Dashboard da empresa com demandas, recomendações e conexões, layout compartilhado entre os dois dashboards, contexto de autenticação, correção do login e do cadastro de empresa, configuração de testes automatizados.
+
+João Marcos: front-end e documentação técnica. Explorar startups com painel de filtros e cartão de startup, página para startups, formulários de cadastro.
+
+Pedro Ayres: back-end. Servidor em Gleam, modelagem do banco, autenticação por cookie de sessão, módulos de startup, empresa e LGPD, rotas de catálogo e de associação de tags, testes do servidor.
+
+Reideclildon Paulo: back-end.
+
+Eduardo Pereira: documentação técnica, gestão do projeto no Trello, apresentações.
+

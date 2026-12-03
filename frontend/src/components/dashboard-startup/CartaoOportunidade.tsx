@@ -1,4 +1,5 @@
 import Botao from '@/components/Botao.tsx'
+import { FaixaDeEmpresa } from '@/components/FotoDePerfil.tsx'
 import { CheckIcon } from '@/components/icons.tsx'
 import { formatarMoeda } from '@/lib/formatadores.ts'
 import type { Oportunidade } from '@/lib/oportunidades.ts'
@@ -44,6 +45,14 @@ export default function CartaoOportunidade({
           estado === 'ignorando' ? 'opacity-50' : '',
         ].join(' ')}
       >
+        {oportunidade.company_id && (
+          <FaixaDeEmpresa
+            id={oportunidade.company_id}
+            nome={oportunidade.empresa}
+            className="-mx-5 -mt-5 rounded-t-card"
+          />
+        )}
+
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-base font-semibold text-ink-900">{oportunidade.empresa}</h3>
@@ -113,7 +122,7 @@ export default function CartaoOportunidade({
                   type="button"
                   disabled={ocupado}
                   onClick={onDesistir}
-                  className="rounded-full border border-ink-200 bg-white px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn btn-perigo btn-sm"
                 >
                   {estado === 'desistindo' ? 'Desistindo…' : 'Desistir da demanda'}
                 </button>
@@ -128,7 +137,7 @@ export default function CartaoOportunidade({
                 type="button"
                 disabled={ocupado}
                 onClick={onIgnorar}
-                className="rounded-full px-4 py-2.5 text-sm font-medium text-ink-500 transition-colors hover:bg-brand-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="btn btn-fantasma"
               >
                 {estado === 'ignorando' ? 'Ignorando…' : 'Ignorar'}
               </button>

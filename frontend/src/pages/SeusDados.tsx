@@ -128,7 +128,7 @@ export default function SeusDados() {
         {sessao === 'autenticado' && conta && (tipo === 'startup' || tipo === 'company') && (
           <div className="mt-4 flex flex-col gap-3 rounded-card border border-brand-100 bg-surface p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <Botao disabled={exportando} onClick={() => void handleExportarDados()}>
+              <Botao variante="secundario" disabled={exportando} onClick={() => void handleExportarDados()}>
                 {exportando ? 'Exportando…' : 'Exportar meus dados (JSON)'}
               </Botao>
 
@@ -136,7 +136,7 @@ export default function SeusDados() {
                 <button
                   type="button"
                   onClick={() => setConfirmandoExclusao(true)}
-                  className="rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                  className="btn btn-perigo"
                 >
                   Excluir minha conta
                 </button>
@@ -146,14 +146,14 @@ export default function SeusDados() {
                     type="button"
                     disabled={excluindo}
                     onClick={() => void handleExcluirConta()}
-                    className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                    className="btn btn-perigo-cheio"
                   >
                     {excluindo ? 'Excluindo…' : 'Confirmar exclusão definitiva'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmandoExclusao(false)}
-                    className="rounded-xl border border-brand-200 px-3 py-2 text-sm text-ink-700 hover:bg-brand-50"
+                    className="btn btn-secundario"
                   >
                     Cancelar
                   </button>

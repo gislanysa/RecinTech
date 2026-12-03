@@ -1,9 +1,10 @@
+import { AvatarDePerfil, CapaSobreGradiente, FotoSobreIniciais } from '@/components/FotoDePerfil.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
 import {
   SecaoCanvasStartup,
   SidebarResumoStartup,
 } from '@/components/PerfilStartupCompartilhado.tsx'
-import { CloseIcon, SparklesIcon } from '@/components/icons.tsx'
+import { CloseIcon, SearchIcon } from '@/components/icons.tsx'
 import { useModalPerfilStartup } from '@/hooks/useModalPerfilStartup.ts'
 import {
   calcularTempoAtuacao,
@@ -81,6 +82,14 @@ export default function MuralStartups() {
     return [...filtradas].sort((a, b) => b.created_at.localeCompare(a.created_at))
   }, [outras, busca, area, apenasDestaque, ordem])
 
+  const temFiltro = busca.trim() !== '' || area !== '' || apenasDestaque
+
+  function limparFiltros() {
+    setBusca('')
+    setArea('')
+    setApenasDestaque(false)
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -89,70 +98,93 @@ export default function MuralStartups() {
         </h1>
       </header>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <input
-          id="mural-busca"
-          type="search"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar por nome, serviço, tecnologia ou cidade…"
-          aria-label="Buscar startups"
-          className="w-full rounded-xl border border-brand-200 bg-surface px-4 py-2.5 text-sm text-ink-900 outline-none placeholder:text-ink-500/60 focus:border-transparent focus:ring-2 focus:ring-accent-500 sm:max-w-md sm:flex-1"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setApenasDestaque((v) => !v)}
-            className={[
-              'inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all',
-              apenasDestaque
-                ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-sm ring-1 ring-amber-300'
-                : 'border-brand-200 bg-surface text-ink-900 hover:bg-brand-50',
-            ].join(' ')}
-            aria-pressed={apenasDestaque}
-          >
-            <span>Apenas destaques</span>
-          </button>
-          <select
-            id="mural-ordem"
-            value={ordem}
-            onChange={(e) => setOrdem(e.target.value as Ordem)}
-            aria-label="Ordenar startups"
-            className="rounded-xl border border-brand-200 bg-surface px-3.5 py-2.5 text-sm text-ink-900 outline-none focus:ring-2 focus:ring-accent-500"
-          >
-            <option value="recentes">Mais recentes</option>
-            <option value="destaques">Em destaque primeiro</option>
-            <option value="relevancia">Mais relevantes</option>
-            <option value="nome">Nome A–Z</option>
-          </select>
+      {/* Barra de filtros: busca, ordem e destaques numa linha só; áreas embaixo. */}
+      <div className="flex flex-col gap-3 rounded-card border border-brand-100 bg-surface p-3 shadow-sm sm:p-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+          <div className="relative xl:flex-1">
+            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-500" />
+            <input
+              id="mural-busca"
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar por nome, serviço, tecnologia ou cidade…"
+              aria-label="Buscar startups"
+              className="h-11 w-full rounded-xl border border-brand-200 bg-surface pl-10 pr-4 text-sm text-ink-900 outline-none placeholder:text-ink-500 hover:border-brand-300 focus:border-transparent focus:ring-2 focus:ring-accent-500"
+            />
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex sm:flex-1 xl:w-60 xl:flex-none">
+              <select
+                id="mural-ordem"
+                value={ordem}
+                onChange={(e) => setOrdem(e.target.value as Ordem)}
+                aria-label="Ordenar startups"
+                className="h-11 w-full px-3.5 text-sm text-ink-900"
+              >
+                <option value="recentes">Mais recentes</option>
+                <option value="destaques">Em destaque primeiro</option>
+                <option value="relevancia">Mais relevantes</option>
+                <option value="nome">Nome de A a Z</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => setApenasDestaque((v) => !v)}
+              className={apenasDestaque ? 'btn btn-destaque h-11' : 'btn btn-secundario h-11'}
+              aria-pressed={apenasDestaque}
+            >
+              Apenas destaques
+            </button>
+          </div>
         </div>
+
+        {areas.length > 0 && (
+          <fieldset
+            className="m-0 flex flex-wrap gap-2 border-0 border-t border-brand-100 p-0 pt-3"
+            aria-label="Filtrar por área"
+          >
+            {['', ...areas].map((a) => {
+              const ativo = area === a
+              return (
+                <button
+                  key={a || 'todas'}
+                  type="button"
+                  aria-pressed={ativo}
+                  onClick={() => setArea(a)}
+                  className={[
+                    'rounded-full px-3.5 py-1.5 text-xs font-medium ring-1 transition-colors',
+                    ativo
+                      ? 'bg-brand-600 text-white ring-brand-700'
+                      : 'bg-brand-50 text-ink-700 ring-brand-200 hover:bg-brand-100',
+                  ].join(' ')}
+                >
+                  {a || 'Todas'}
+                </button>
+              )
+            })}
+          </fieldset>
+        )}
       </div>
 
-      {areas.length > 0 && (
-        <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0" aria-label="Filtrar por área">
-          {['', ...areas].map((a) => {
-            const ativo = area === a
-            return (
-              <button
-                key={a || 'todas'}
-                type="button"
-                aria-pressed={ativo}
-                onClick={() => setArea(a)}
-                className={[
-                  'rounded-full px-3.5 py-1.5 text-xs font-medium ring-1 transition-colors',
-                  ativo
-                    ? 'bg-brand-600 text-white ring-brand-700'
-                    : 'bg-brand-50 text-ink-700 ring-brand-200 hover:bg-brand-100',
-                ].join(' ')}
-              >
-                {a || 'Todas'}
-              </button>
-            )
-          })}
-        </fieldset>
+      {!carregando && outras.length > 0 && (
+        <div className="flex min-h-8 items-center justify-between gap-3">
+          <p role="status" className="text-sm text-ink-500">
+            {resultados.length === 1 ? '1 startup' : `${resultados.length} startups`}
+          </p>
+          {temFiltro && (
+            <button
+              type="button"
+              onClick={limparFiltros}
+              className="rounded-lg px-2 py-1 text-sm font-semibold text-brand-700 hover:bg-brand-100"
+            >
+              Limpar filtros
+            </button>
+          )}
+        </div>
       )}
 
-      {renderizarConteudoMural(carregando, resultados, setAberta)}
+      {renderizarConteudoMural(carregando, resultados, outras.length === 0, setAberta)}
 
       {aberta && <PerfilNoMural key={aberta.id} startup={aberta} aoFechar={() => setAberta(null)} />}
     </div>
@@ -162,16 +194,36 @@ export default function MuralStartups() {
 function renderizarConteudoMural(
   carregando: boolean,
   resultados: StartupCatalogo[],
+  catalogoVazio: boolean,
   aoAbrir: (startup: StartupCatalogo) => void,
 ) {
   if (carregando) {
-    return <p className="text-sm text-ink-500">Carregando o mural…</p>
+    return (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Carregando o mural…</span>
+        <div aria-hidden="true" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-64 animate-pulse rounded-card bg-surface shadow-sm" />
+          ))}
+        </div>
+      </div>
+    )
   }
   if (resultados.length === 0) {
     return (
-      <p className="rounded-card bg-surface px-6 py-14 text-center text-sm text-ink-500 shadow-sm">
-        Nenhuma startup encontrada com esses filtros.
-      </p>
+      <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-brand-200 bg-surface px-6 py-14 text-center">
+        <span className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-600">
+          <SearchIcon className="size-5" />
+        </span>
+        <h2 className="font-display text-lg font-semibold text-ink-900">
+          {catalogoVazio ? 'Ainda não há outras startups' : 'Nenhuma startup encontrada'}
+        </h2>
+        <p className="max-w-sm text-sm text-ink-500">
+          {catalogoVazio
+            ? 'Quando novas startups se cadastrarem, elas aparecem aqui.'
+            : 'Tente outro termo de busca ou remova algum filtro.'}
+        </p>
+      </div>
     )
   }
   return (
@@ -202,7 +254,7 @@ function CartaoMural({
         'group flex h-full w-full flex-col rounded-lg text-left transition-all duration-300 hover:-translate-y-1',
         'shadow-[0_25px_50px_-15px_rgba(50,50,93,0.2),0_15px_30px_-20px_rgba(0,0,0,0.22)]',
         startup.emDestaque
-          ? 'border-2 border-amber-300 bg-gradient-to-b from-amber-50/20 to-surface ring-1 ring-amber-200'
+          ? 'border border-accent-300 bg-surface ring-1 ring-accent-300'
           : 'bg-surface',
       ].join(' ')}
     >
@@ -215,15 +267,22 @@ function CartaoMural({
         <div className="relative -top-5 flex h-28 justify-center px-3">
           <div
             className={[
-              'flex h-32 w-[92%] items-start justify-end rounded-lg p-4 shadow-[0_8px_24px_rgba(149,157,165,0.25)] transition-all duration-500 group-hover:scale-[1.02]',
+              'relative flex h-32 w-[92%] items-start justify-between overflow-hidden rounded-lg p-4 shadow-[0_8px_24px_rgba(149,157,165,0.25)] transition-all duration-500 group-hover:scale-[1.02]',
               startup.emDestaque
-                ? 'bg-gradient-to-br from-amber-100 via-amber-50 to-brand-100'
+                ? 'bg-gradient-to-br from-accent-100 via-accent-50 to-brand-100'
                 : 'bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100',
             ].join(' ')}
           >
+            <CapaSobreGradiente tipo="startup" id={startup.id} />
+            <span
+              aria-hidden="true"
+              className="relative grid size-14 place-items-center self-center overflow-hidden rounded-full bg-surface font-display text-lg font-semibold text-brand-700 shadow-sm ring-2 ring-surface"
+            >
+              {startup.initials}
+              <FotoSobreIniciais tipo="startup" id={startup.id} />
+            </span>
             {startup.emDestaque && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-300">
-                <SparklesIcon className="size-3 text-amber-600" />
+              <span className="relative inline-flex items-center rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-accent-800 ring-1 ring-accent-300">
                 Destaque
               </span>
             )}
@@ -309,7 +368,8 @@ function PerfilNoMural({ startup, aoFechar }: Readonly<{ startup: StartupCatalog
       <div className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-brand-100">
         <div className="overflow-y-auto">
           {/* Capa superior */}
-          <div className="relative h-28 bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100">
+          <div className="relative h-36 overflow-hidden bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100 sm:h-44">
+            <CapaSobreGradiente tipo="startup" id={startup.id} />
             <button
               type="button"
               onClick={aoFechar}
@@ -321,7 +381,10 @@ function PerfilNoMural({ startup, aoFechar }: Readonly<{ startup: StartupCatalog
           </div>
 
           {/* Cabeçalho centralizado */}
-          <div className="border-b border-brand-100 px-6 pb-0 pt-6">
+          <div className="border-b border-brand-100 px-6 pb-0">
+            <div className="relative -mt-12 mb-3 flex justify-center">
+              <AvatarDePerfil tipo="startup" id={startup.id} nome={startup.name} className="size-24 text-3xl ring-4" />
+            </div>
             <div className="text-center">
               <h2 id="mural-perfil-titulo" className="font-display text-2xl font-bold text-ink-900">
                 {startup.name}
@@ -353,7 +416,7 @@ function PerfilNoMural({ startup, aoFechar }: Readonly<{ startup: StartupCatalog
                   href={`/startups/${startup.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-lg bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-700"
+                  className="btn btn-primario btn-sm"
                 >
                   Ver página completa
                 </a>
@@ -362,7 +425,7 @@ function PerfilNoMural({ startup, aoFechar }: Readonly<{ startup: StartupCatalog
                     href={urlSite}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded-lg border border-brand-200 bg-surface px-4 py-1.5 text-xs font-semibold text-ink-700 transition-colors hover:bg-surface-2"
+                    className="btn btn-secundario btn-sm"
                   >
                     Site
                   </a>

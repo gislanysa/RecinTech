@@ -115,7 +115,7 @@ function CartaoPlano({
     <button
       type="button"
       onClick={onContratar}
-      className="w-full rounded-full bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
+      className="btn btn-primario w-full"
     >
       Contratar Plano Destaque
     </button>
@@ -126,7 +126,7 @@ function CartaoPlano({
       <button
         type="button"
         onClick={onCancelar}
-        className="w-full rounded-full border border-brand-200 px-4 py-2.5 text-center text-sm font-medium text-ink-600 hover:bg-brand-50"
+        className="btn btn-secundario w-full"
       >
         Cancelar plano destaque
       </button>

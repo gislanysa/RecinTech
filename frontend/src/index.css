@@ -153,3 +153,343 @@
     height: 900px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Caixas de seleção. Fica fora de @layer de propósito: assim todos os selects
+   do app saem iguais, mesmo os que trazem classes próprias.
+--------------------------------------------------------------------------- */
+select {
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid var(--color-brand-200);
+  border-radius: 0.75rem;
+  background-color: var(--color-surface);
+
+  /* Seta para navegadores sem a lista personalizável. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-ink-500) 50%),
+    linear-gradient(135deg, var(--color-ink-500) 50%, transparent 50%);
+  background-position:
+    right 1.2rem center,
+    right 0.9rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  padding-inline-end: 2.5rem;
+}
+
+select:hover {
+  border-color: var(--color-brand-300);
+}
+
+select:focus {
+  outline: 2px solid transparent;
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--color-accent-500);
+}
+
+select[aria-invalid="true"]:not(:focus) {
+  border-color: var(--color-red-400);
+}
+
+/* Chrome e Edge: a lista aberta também segue o design do projeto. */
+@supports (appearance: base-select) {
+
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    /* A coluna do texto pode encolher, então a seta nunca é empurrada para fora. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: min(11rem, 100%);
+    /* Texto comprido quebra de linha em vez de passar por cima da seta. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+    background-image: none;
+    padding-inline-end: 0.875rem;
+  }
+
+  select::picker-icon {
+    content: "";
+    flex-shrink: 0;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-inline: auto 0.125rem;
+    border-right: 1.5px solid var(--color-ink-500);
+    border-bottom: 1.5px solid var(--color-ink-500);
+    translate: 0 -25%;
+    rotate: 45deg;
+    transition:
+      rotate 150ms ease,
+      translate 150ms ease;
+  }
+
+  select:open::picker-icon {
+    translate: 0 25%;
+    rotate: 225deg;
+  }
+
+  select::picker(select) {
+    width: max-content;
+    min-width: anchor-size(width);
+    max-width: min(28rem, calc(100vw - 2rem));
+    max-height: 20rem;
+    overflow-y: auto;
+    margin-block: 0.375rem;
+    padding: 0.375rem;
+    border: 1px solid var(--color-brand-100);
+    border-radius: 0.75rem;
+    background-color: var(--color-surface);
+    box-shadow: 0 16px 32px -16px color-mix(in oklab, var(--color-brand-900) 35%, transparent);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-brand-200) transparent;
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    outline: none;
+    cursor: pointer;
+    white-space: normal;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--color-ink-700);
+    background-color: transparent;
+  }
+
+  select option:hover,
+  select option:focus-visible {
+    background-color: var(--color-brand-50);
+    color: var(--color-ink-900);
+  }
+
+  select option:checked {
+    background-color: var(--color-brand-100);
+    color: var(--color-brand-800);
+    font-weight: 500;
+  }
+
+  select option:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-accent-500);
+  }
+
+  /* O texto de "Selecione..." aparece apagado e não parece clicável. */
+  select option:disabled {
+    cursor: default;
+    background-color: transparent;
+    color: var(--color-ink-500);
+    font-weight: 400;
+  }
+
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--color-brand-600);
+  }
+
+  select option:disabled::checkmark {
+    visibility: hidden;
+  }
+
+  /* Opção com linha de apoio: nome em cima, explicação embaixo. */
+  select option[data-descricao] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 1.5rem;
+    row-gap: 0.125rem;
+  }
+
+  select option[data-descricao]::after {
+    content: attr(data-descricao);
+    grid-column: 1;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--color-ink-500);
+  }
+
+  select option[data-descricao]::checkmark {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  /* Opção com sigla: discreta, alinhada à direita. */
+  select option[data-sigla]::after {
+    content: attr(data-sigla);
+    margin-inline-start: auto;
+    padding-inline-start: 1.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-500);
+  }
+
+  select option[data-sigla]::checkmark {
+    order: 2;
+    margin-inline-start: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Tudo que é clicável reage ao mouse: cursor de mãozinha e, em quem ainda não
+   tem um hover próprio, um leve esmaecimento.
+--------------------------------------------------------------------------- */
+@layer base {
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary,
+  label:has(input:is([type='checkbox'], [type='radio']):not(:disabled)),
+  input:is([type='checkbox'], [type='radio'], [type='submit'], [type='button']):not(:disabled) {
+    cursor: pointer;
+  }
+
+  :where(a[href], button, [role='button'], summary, label) {
+    transition: opacity 150ms ease;
+  }
+}
+
+/* Fora de @layer para valer sobre classes de opacidade. Quem já define
+   "hover:" fica como está, e o fundo escuro dos modais (inset-0) também. */
+@media (hover: hover) {
+
+  :where(a[href],
+    button,
+    [role='button'],
+    summary,
+    label:has(input:is([type='checkbox'], [type='radio'])),
+    .cursor-pointer):where(:not(:disabled, [aria-disabled='true'], .btn, [class*='hover:'], [class*='inset-0'])):hover {
+    opacity: 0.75;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Botões do site. Um formato só (pílula) e poucas variações. Os dois botões
+   principais da home (BotaoCirculo) têm desenho próprio e ficam de fora.
+--------------------------------------------------------------------------- */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.625rem 1.375rem;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      color 200ms ease,
+      box-shadow 200ms ease,
+      transform 200ms ease;
+  }
+
+  .btn-sm {
+    min-height: 2.25rem;
+    padding: 0.375rem 1rem;
+    font-size: 0.75rem;
+  }
+
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: none;
+  }
+
+  .btn:focus-visible {
+    outline: 2px solid var(--color-accent-600);
+    outline-offset: 3px;
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    box-shadow: none;
+  }
+
+  .btn-primario {
+    background-color: var(--color-brand-600);
+    color: var(--color-white);
+    box-shadow: 0 6px 14px -8px var(--color-brand-600);
+  }
+
+  .btn-primario:hover:not(:disabled) {
+    background-color: var(--color-brand-700);
+    box-shadow: 0 10px 18px -8px var(--color-brand-600);
+  }
+
+  .btn-secundario {
+    background-color: var(--color-surface);
+    border-color: var(--color-brand-200);
+    color: var(--color-brand-800);
+  }
+
+  .btn-secundario:hover:not(:disabled) {
+    background-color: var(--color-brand-50);
+    border-color: var(--color-brand-400);
+  }
+
+  .btn-fantasma {
+    color: var(--color-ink-700);
+  }
+
+  .btn-fantasma:hover:not(:disabled) {
+    background-color: var(--color-brand-50);
+    color: var(--color-ink-900);
+  }
+
+  .btn-destaque {
+    background-color: var(--color-accent-100);
+    border-color: var(--color-accent-300);
+    color: var(--color-accent-700);
+  }
+
+  .btn-destaque:hover:not(:disabled) {
+    border-color: var(--color-accent-600);
+  }
+
+  .btn-perigo {
+    background-color: var(--color-surface);
+    border-color: var(--color-red-200);
+    color: var(--color-red-700);
+  }
+
+  .btn-perigo:hover:not(:disabled) {
+    background-color: var(--color-red-50);
+  }
+
+  .btn-perigo-cheio {
+    background-color: var(--color-red-600);
+    color: var(--color-white);
+  }
+
+  .btn-perigo-cheio:hover:not(:disabled) {
+    background-color: var(--color-red-700);
+  }
+
+  .btn-sucesso {
+    background-color: var(--color-emerald-700);
+    color: var(--color-white);
+  }
+
+  .btn-sucesso:hover:not(:disabled) {
+    background-color: var(--color-emerald-800);
+  }
+}

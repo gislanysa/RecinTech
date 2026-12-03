@@ -1,3 +1,4 @@
+import { AvatarDePerfil } from '@/components/FotoDePerfil.tsx'
 import Botao from '@/components/Botao.tsx'
 import type { ConviteReuniao } from '@/lib/demandas.ts'
 
@@ -98,6 +99,9 @@ export default function PainelConexoes({
               >
                 <div>
                   <div className="flex items-center gap-2.5">
+                    {convite.startup_id && (
+                      <AvatarDePerfil tipo="startup" id={convite.startup_id} nome={convite.startup_nome} className="size-10 text-sm" />
+                    )}
                     <h3 className="font-display text-base font-bold text-ink-900">
                       {convite.startup_nome}
                     </h3>

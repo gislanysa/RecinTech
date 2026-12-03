@@ -165,11 +165,7 @@ export default function AdminUsuarios() {
                     <button
                       type="button"
                       onClick={() => handleToggleStatus(a.id)}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-medium ${
-                        a.is_active
-                          ? 'border border-red-200 text-red-600 hover:bg-red-50'
-                          : 'border border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                      }`}
+                      className={a.is_active ? 'btn btn-perigo btn-sm' : 'btn btn-secundario btn-sm'}
                     >
                       {a.is_active ? 'Desativar' : 'Reativar'}
                     </button>
@@ -243,7 +239,7 @@ export default function AdminUsuarios() {
                 <button
                   type="button"
                   onClick={() => setModalNovoAdmin(false)}
-                  className="rounded-xl border border-brand-200 px-4 py-2 text-sm font-medium text-ink-700 hover:bg-brand-50"
+                  className="btn btn-secundario"
                 >
                   Cancelar
                 </button>

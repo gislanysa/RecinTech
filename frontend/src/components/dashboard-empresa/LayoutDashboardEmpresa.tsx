@@ -31,7 +31,7 @@ export default function LayoutDashboardEmpresa() {
       nomeUsuario={empresa.name}
       itensNavegacao={ITENS_EMPRESA}
       idPrefixo="empresa"
-      redirecionarAposLogout="/entrar"
+      redirecionarAposLogout="/"
     />
   )
 }

@@ -1,4 +1,3 @@
-import { SparklesIcon } from '@/components/icons.tsx'
 import { BLOCOS_CANVAS, temConteudo, type CanvasStartup } from '@/lib/canvas.ts'
 import type { StartupCatalogo } from '@/lib/startups.ts'
 
@@ -111,7 +110,6 @@ export function SidebarResumoStartup({
         <div className="mt-3 flex flex-wrap gap-2">
           {startup.emDestaque && (
             <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300">
-              <SparklesIcon className="size-3.5 text-amber-600" />
               Destaque
             </span>
           )}

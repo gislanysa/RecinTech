@@ -46,7 +46,7 @@ export default function PaginaNaoEncontrada() {
             <Botao to="/">Voltar para o início</Botao>
             <Link
               to="/startups"
-              className="inline-flex items-center justify-center rounded-full border border-ink-200 bg-surface px-5 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+              className="btn btn-secundario"
             >
               Explorar startups
             </Link>

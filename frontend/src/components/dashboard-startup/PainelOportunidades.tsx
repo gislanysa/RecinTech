@@ -1,3 +1,4 @@
+import { FaixaDeEmpresa } from '@/components/FotoDePerfil.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
 import CartaoOportunidade, {
   CartaoOportunidadeCarregando,
@@ -365,7 +366,7 @@ export default function PainelOportunidades({
             <button
               type="button"
               onClick={carregar}
-              className="mt-3 rounded-full bg-brand-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+              className="btn btn-primario mt-3"
             >
               Tentar novamente
             </button>
@@ -389,7 +390,7 @@ export default function PainelOportunidades({
             <button
               type="button"
               onClick={() => setFaixaFiltro('todas')}
-              className="mt-3 rounded-full bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+              className="btn btn-primario btn-sm mt-3"
             >
               Ver todas as faixas
             </button>
@@ -440,7 +441,15 @@ export default function PainelOportunidades({
             className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm cursor-default"
           />
 
-          <div className="relative z-10 w-full max-w-lg rounded-2xl bg-surface p-6 shadow-2xl ring-1 ring-brand-100 sm:p-8">
+          <div className="relative z-10 max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-surface p-6 shadow-2xl ring-1 ring-brand-100 sm:p-8">
+            {oportunidadeModal.company_id && (
+              <FaixaDeEmpresa
+                id={oportunidadeModal.company_id}
+                nome={oportunidadeModal.empresa}
+                className="-mx-6 -mt-6 mb-4 rounded-t-2xl sm:-mx-8 sm:-mt-8"
+              />
+            )}
+
             <div className="flex items-start justify-between border-b border-brand-100 pb-4">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider text-brand-700">
@@ -573,7 +582,7 @@ export default function PainelOportunidades({
                 type="button"
                 disabled={enviandoCandidatura}
                 onClick={() => setOportunidadeModal(null)}
-                className="rounded-xl px-4 py-2 text-xs font-medium text-ink-600 hover:bg-brand-50"
+                className="btn btn-fantasma btn-sm"
               >
                 Cancelar
               </button>
@@ -581,7 +590,7 @@ export default function PainelOportunidades({
                 type="button"
                 disabled={enviandoCandidatura}
                 onClick={handleConfirmarCandidatura}
-                className="rounded-xl bg-brand-600 px-5 py-2 text-xs font-bold text-white shadow-md transition-all hover:bg-brand-700 disabled:opacity-50"
+                className="btn btn-primario btn-sm"
               >
                 {enviandoCandidatura ? 'Enviando…' : 'Confirmar Candidatura'}
               </button>

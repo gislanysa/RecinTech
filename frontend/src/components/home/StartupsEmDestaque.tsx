@@ -48,7 +48,7 @@ export default function StartupsEmDestaque() {
             </div>
 
             <div className="mt-10 flex justify-center">
-              <Botao to="/startups">Ver todas as startups</Botao>
+              <Botao variante="secundario" to="/startups">Ver todas as startups</Botao>
             </div>
           </>
         ) : (

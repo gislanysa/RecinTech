@@ -716,7 +716,7 @@ export function calcularRecomendacoes(
       }
 
       if (startup.emDestaque) {
-        motivos.unshift('⭐ Startup em Destaque (Patrocinada)')
+        motivos.unshift('Startup em Destaque (Patrocinada)')
       }
 
       // Se houver qualquer afinidade relevante, adiciona à lista

@@ -174,11 +174,7 @@ export default function AdminEmpresas() {
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(e.id)}
-                        className={`rounded-lg px-2 py-1 text-[11px] font-medium ${
-                          e.is_active
-                            ? 'border border-red-200 text-red-600 hover:bg-red-50'
-                            : 'border border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                        }`}
+                        className={e.is_active ? 'btn btn-perigo btn-sm' : 'btn btn-secundario btn-sm'}
                       >
                         {e.is_active ? 'Suspender' : 'Ativar'}
                       </button>

@@ -1,3 +1,4 @@
+import { AvatarDePerfil } from '@/components/FotoDePerfil.tsx'
 import { CheckIcon } from '@/components/icons.tsx'
 import Botao from '@/components/Botao.tsx'
 import type { ContextoSessao } from '@/components/RotaProtegida.tsx'
@@ -183,7 +184,7 @@ export default function PaginaConexoesStartup() {
                         <button
                           type="button"
                           onClick={() => void handleRetirarCandidatura(cand.demand)}
-                          className="rounded-xl border border-red-200 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                          className="btn btn-perigo btn-sm"
                         >
                           Retirar
                         </button>
@@ -260,6 +261,9 @@ function LinhaConexao({
     <li className="flex flex-col justify-between gap-4 rounded-2xl bg-surface p-5 shadow-sm sm:flex-row sm:items-center">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
+          {conexao.company_id && (
+            <AvatarDePerfil tipo="company" id={conexao.company_id} nome={conexao.oportunidade.empresa} className="size-10 text-sm" />
+          )}
           <h2 className="font-display text-base font-bold text-ink-900">
             {conexao.oportunidade.empresa}
           </h2>
@@ -282,7 +286,7 @@ function LinhaConexao({
             <button
               type="button"
               onClick={() => onResponder('declined')}
-              className="rounded-xl border border-brand-200 px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-brand-50"
+              className="btn btn-secundario btn-sm"
             >
               Recusar
             </button>

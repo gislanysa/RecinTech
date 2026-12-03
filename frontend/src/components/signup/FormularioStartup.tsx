@@ -24,8 +24,8 @@ type FormularioStartupProps = {
 }
 
 const ESTAGIOS = [
-  { valor: 'traction', rotulo: 'Tração — crescimento acelerado e validado' },
-  { valor: 'scaling', rotulo: 'Escala — operação consolidada' },
+  { valor: 'traction', rotulo: 'Tração', descricao: 'Crescimento acelerado e validado' },
+  { valor: 'scaling', rotulo: 'Escala', descricao: 'Operação consolidada' },
 ]
 
 type Campos = {
@@ -184,6 +184,7 @@ export default function FormularioStartup({ onVoltar }: FormularioStartupProps) 
               error={errors.estagio}
               opcoes={ESTAGIOS.map((e) => e.rotulo)}
               valores={ESTAGIOS.map((e) => e.valor)}
+              descricoes={ESTAGIOS.map((e) => e.descricao)}
               placeholder="Selecione"
             />
             <Campo
@@ -215,6 +216,7 @@ export default function FormularioStartup({ onVoltar }: FormularioStartupProps) 
               error={errors.estado}
               opcoes={UFS.map((uf) => uf.rotulo)}
               valores={UFS.map((uf) => uf.valor)}
+              siglas={UFS.map((uf) => uf.valor)}
               placeholder="Selecione"
             />
           </div>

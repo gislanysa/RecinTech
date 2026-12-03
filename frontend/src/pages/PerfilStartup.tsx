@@ -1,3 +1,4 @@
+import { CapaSobreGradiente, FotoSobreIniciais } from '@/components/FotoDePerfil.tsx'
 import BotaoVoltar from '@/components/BotaoVoltar.tsx'
 import Footer from '@/components/layout/Footer.tsx'
 import CanvasPublico from '@/components/perfil/CanvasPublico.tsx'
@@ -160,14 +161,19 @@ function Conteudo({
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
           <BotaoVoltar to={rotaVoltar}>{textoVoltar}</BotaoVoltar>
 
-          <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center">
+          <div className="relative mt-6 aspect-[4/1] min-h-28 w-full overflow-hidden rounded-card bg-gradient-to-r from-brand-50 via-surface to-brand-100">
+            <CapaSobreGradiente tipo="startup" id={startup.id} />
+          </div>
+
+          <div className="flex flex-col items-start gap-4">
             <span
               className={[
-                'grid size-20 shrink-0 place-items-center rounded-full font-display text-2xl font-bold text-white',
+                'relative -mt-12 ml-4 grid size-24 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-bold text-white ring-4 ring-surface-2',
                 corAvatar(startup.id || startup.name),
               ].join(' ')}
             >
               {iniciais(startup.name)}
+              <FotoSobreIniciais tipo="startup" id={startup.id} />
             </span>
 
             <div className="min-w-0">

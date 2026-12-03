@@ -127,7 +127,7 @@ export default function PaginaDemandasEmpresa() {
           type="button"
           onClick={paginaAnterior}
           disabled={!temPaginaAnterior || carregando}
-          className="rounded-lg border border-ink-200 px-4 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="btn btn-secundario"
         >
           Anterior
         </button>
@@ -138,7 +138,7 @@ export default function PaginaDemandasEmpresa() {
           type="button"
           onClick={proximaPagina}
           disabled={!temProximaPagina || carregando}
-          className="rounded-lg border border-ink-200 px-4 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="btn btn-secundario"
         >
           Próxima
         </button>

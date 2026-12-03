@@ -328,3 +328,41 @@ CREATE TABLE audit_log (
 CREATE INDEX idx_audit_log_occurred_at ON audit_log (occurred_at DESC);
 
 CREATE INDEX idx_audit_log_actor ON audit_log (actor_type, actor_id);
+
+-- Fotos de perfil. Uma tabela por tipo de conta, para que apagar a conta
+-- apague a foto junto.
+CREATE TABLE IF NOT EXISTS startup_photo (
+    owner_id uuid PRIMARY KEY REFERENCES startup (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS company_photo (
+    owner_id uuid PRIMARY KEY REFERENCES company (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS admin_photo (
+    owner_id uuid PRIMARY KEY REFERENCES admin_user (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Capas de perfil (banner). Uma linha por conta: enviar outra substitui.
+CREATE TABLE IF NOT EXISTS startup_cover (
+    owner_id uuid PRIMARY KEY REFERENCES startup (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS company_cover (
+    owner_id uuid PRIMARY KEY REFERENCES company (id) ON DELETE CASCADE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

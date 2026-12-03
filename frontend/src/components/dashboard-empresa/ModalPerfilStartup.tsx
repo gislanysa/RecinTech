@@ -1,3 +1,4 @@
+import { AvatarDePerfil, CapaSobreGradiente } from '@/components/FotoDePerfil.tsx'
 import Botao from '@/components/Botao.tsx'
 import {
   SecaoCanvasStartup,
@@ -82,7 +83,8 @@ function ConteudoModalPerfilStartup({
 
       <div className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-brand-100">
         <div className="flex-1 overflow-y-auto">
-          <div className="relative h-28 bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100">
+          <div className="relative h-36 overflow-hidden bg-gradient-to-r from-brand-50 via-surface-2 to-brand-100 sm:h-44">
+            <CapaSobreGradiente tipo="startup" id={startup.id} />
             <button
               type="button"
               onClick={aoFechar}
@@ -93,7 +95,10 @@ function ConteudoModalPerfilStartup({
             </button>
           </div>
 
-          <div className="border-b border-brand-100 px-6 pb-0 pt-6">
+          <div className="border-b border-brand-100 px-6 pb-0">
+            <div className="relative -mt-12 mb-3 flex justify-center">
+              <AvatarDePerfil tipo="startup" id={startup.id} nome={startup.name} className="size-24 text-3xl ring-4" />
+            </div>
             <div className="text-center">
               <h2
                 id="perfil-startup-titulo"
@@ -127,7 +132,7 @@ function ConteudoModalPerfilStartup({
                   href={`/startups/${startup.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-lg bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-700"
+                  className="btn btn-primario btn-sm"
                 >
                   Ver página completa
                 </a>
@@ -135,7 +140,7 @@ function ConteudoModalPerfilStartup({
                   <button
                     type="button"
                     onClick={() => setMostrarFormReuniao(true)}
-                    className="rounded-lg border border-brand-200 bg-surface px-4 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+                    className="btn btn-secundario btn-sm"
                   >
                     Convidar para reunião
                   </button>
@@ -217,7 +222,7 @@ function ConteudoModalPerfilStartup({
           <button
             type="button"
             onClick={aoFechar}
-            className="rounded-xl px-4 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-brand-50 hover:text-ink-900"
+            className="btn btn-fantasma"
           >
             Fechar
           </button>
@@ -337,7 +342,7 @@ function FormularioConviteStartup({
           type="button"
           onClick={aoCancelar}
           disabled={enviando}
-          className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-brand-100"
+          className="btn btn-fantasma btn-sm"
         >
           Cancelar
         </button>
